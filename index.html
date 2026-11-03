@@ -5,7 +5,7 @@
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://*.supabase.co wss://*.supabase.co https://archive-api.open-meteo.com https://date.nager.at; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
-<title>Hotel Staff Scheduler v2.8</title>
+<title>Hotel Staff Scheduler v2.8.3</title>
 <!-- PWA installability, needed for both (1) a genuine "add to Home Screen" install on any platform, and (2) a real,
    disclosed platform REQUIREMENT: iOS Safari only supports Web Push once a page has been installed to the Home
    Screen as a PWA (Safari 16.4+) — a plain browser tab on iOS cannot receive background push at all, regardless of
@@ -3349,7 +3349,7 @@ input.covin::-webkit-outer-spin-button,input.covin::-webkit-inner-spin-button{-w
 <script>/* Long explanatory comments in this file are condensed to a first sentence plus a tag like [C12]. The full original text of each is in the companion file index_64_comments.txt under the same tag. */
 
 // COMMENT CONVENTION (see Readme -> Build conventions for the full rule and why): JS comments in this block use or a standard block comment -- never HTML's <!-- --> comment syntax. [C1]
-const APP_VERSION="2.8";
+const APP_VERSION="2.8.3";
 const _SYNC_DATA_PRESENT_AT_LOAD=(function(){try{return ["hotel_cfg","hotel_assign","hotel_demand","hotel_leaverequests","hotel_checkins"].some(k=>localStorage.getItem(k)!=null);}catch(e){return false;}})();
 document.getElementById("ver").textContent="v"+APP_VERSION;
 document.getElementById("syncStatus").addEventListener("click",function(){const hc=document.getElementById("headerConnect");if(hc&&typeof hc.onclick==="function")hc.onclick();});
@@ -16886,6 +16886,28 @@ function _extraCompare(key,a,b){
   return {unit:sp[0],nCur:A.size,nBak:B.size,onlyCur,onlyBak,changed};
 }
 function _extraSame(key,a,b){const r=_extraCompare(key,a,b);return !r.onlyCur.length&&!r.onlyBak.length&&!r.changed.length;}
+function _extraArrayId(x,top){const n=_extraNorm(x),text=_stableStringify(n);return x&&typeof x==="object"&&x.ts&&(!top||text.length>400)?String(x.ts):text;}
+/* Restore selections for additional app data are merged at the same item boundary used by the review counts. Selecting backup-only items adds them without deleting device-only items; changed and device-only items remain separate choices. */
+function _extraMergeSelected(current,backup,key,modes){
+  const depth=(_EXTRA_UNITS[key]||["items",3])[1],clone=v=>v===undefined?undefined:JSON.parse(JSON.stringify(v));
+  const walk=(a,b,d,top)=>{
+    const ah=a!==undefined,bh=b!==undefined;
+    if(!ah)return bh&&modes.has("onlyBak")?clone(b):undefined;
+    if(!bh)return modes.has("onlyCur")?undefined:clone(a);
+    if(Array.isArray(a)||Array.isArray(b)){
+      if(!Array.isArray(a)||!Array.isArray(b))return modes.has("changed")?clone(b):clone(a);
+      const B=new Map();b.forEach(x=>B.set(_extraArrayId(x,top),x));const seen=new Set(),out=[];
+      a.forEach(x=>{const id=_extraArrayId(x,top);seen.add(id);if(!B.has(id)){if(!modes.has("onlyCur"))out.push(clone(x));return;}const y=B.get(id);out.push(modes.has("changed")&&_stableStringify(_extraNorm(x))!==_stableStringify(_extraNorm(y))?clone(y):clone(x));});
+      if(modes.has("onlyBak"))b.forEach(x=>{const id=_extraArrayId(x,top);if(!seen.has(id))out.push(clone(x));});
+      return out;
+    }
+    const ao=a&&typeof a==="object",bo=b&&typeof b==="object";
+    if(ao&&bo&&d>0){const out={};new Set([...Object.keys(a),...Object.keys(b)]).forEach(k=>{if(_unsafeKey(String(k)))return;const v=walk(a[k],b[k],d-1,false);if(v!==undefined)out[k]=v;});return out;}
+    if(_stableStringify(_extraNorm(a))===_stableStringify(_extraNorm(b)))return clone(a);
+    return modes.has("changed")?clone(b):clone(a);
+  };
+  const v=walk(current,backup,depth,true);return v===undefined?(Array.isArray(current)||Array.isArray(backup)?[]:{}):v;
+}
 function _extraKeyLabel(k){
   let t=String(k);
   if(t.charAt(0)==="{"){try{const o=JSON.parse(t);t=[o.ts?String(o.ts).replace("T"," ").slice(0,16):"",o.user||o.by||"",o.detail||o.action||o.name||o.date||""].filter(Boolean).join(" ")||t;}catch(e){}}
@@ -16900,6 +16922,11 @@ function _extraLine(label,key,cur,bak){
   if(r.onlyBak.length)body.push("Only live: "+sample(r.onlyBak));
   if(r.changed.length)body.push("Changed: "+sample(r.changed));
   return {line:body.length?head+"\u0001"+body.join("\n"):head,r};
+}
+function _extraModeLine(label,key,cur,bak,mode){
+  const r=_extraCompare(key,cur,bak),arr=mode==="onlyCur"?r.onlyCur:mode==="onlyBak"?r.onlyBak:r.changed,n=x=>nfmt(x),sample=arr.slice(0,6).map(_extraKeyLabel).join("; ")+(arr.length>6?" ... (+"+n(arr.length-6)+" more)":"");
+  const phrase=mode==="onlyCur"?"Only on this device (restoring erases these)":mode==="onlyBak"?"Only in the backup file (restoring adds these)":"Different values (restoring replaces these)";
+  return {line:`Additional app data — ${label} — ${phrase}: ${n(arr.length)} ${r.unit}`+(sample?"\u0001"+sample:""),count:arr.length};
 }
 /* ---- Department settings that the difference engine does not itemise: one line per setting, with both values. ---- */
 const _DEPT_SETTINGS_HANDLED=new Set(["staff","label","coverage","rules","shifts","roles","weekStartDow"]);
@@ -16958,9 +16985,12 @@ function _restoreOpLines(op){
       _deptSettingsDiffLines(dl,cur,bak).forEach(l=>{res.lines.push(l);if(_diffLineBoth(l))res.conf=true;});
     }else if(op.kind==="appSetting"){
       take(analyzeCfgChanges({appWide:{[op.key]:CFG[op.key]}},{appWide:{[op.key]:op.target}}));
+    }else if(op.kind==="appSettingLeaf"){
+      const curMap=(CFG[op.key]&&typeof CFG[op.key]==="object")?CFG[op.key]:{},hasCur=Object.prototype.hasOwnProperty.call(curMap,op.subkey),cv=hasCur?curMap[op.subkey]:null,bv=op.hasTarget?op.target:null;
+      res.lines.push(`App-wide setting — Paycom name alias — ${op.subkey}: this device ${hasCur?("maps to "+humanizeDiffValue(cv)):"not set"} · backup file ${op.hasTarget?("maps to "+humanizeDiffValue(bv)):"not set"}`);if(hasCur)res.conf=true;if(!op.hasTarget)res.bakBlank=true;
     }else if(op.kind==="extra"){
-      const spec=_FULL_BACKUP_EXTRA_SPECS.find(x=>x[0]===op.key),xl=_extraLine(spec?spec[1]:op.key,op.key,spec?spec[2]():null,op.target);
-      if(xl.r.onlyCur.length||xl.r.onlyBak.length||xl.r.changed.length){res.lines.push(xl.line);if(xl.r.onlyCur.length||xl.r.changed.length)res.conf=true;if(!xl.r.onlyBak.length&&!xl.r.changed.length)res.bakBlank=true;}
+      const spec=_FULL_BACKUP_EXTRA_SPECS.find(x=>x[0]===op.key),xl=_extraModeLine(spec?spec[1]:op.key,op.key,spec?spec[2]():null,op.target,op.extraMode);
+      if(xl.count){res.lines.push(xl.line);if(op.extraMode!=="onlyBak")res.conf=true;if(op.extraMode==="onlyCur")res.bakBlank=true;}
     }
   }catch(e){_swallow("restore item line",e);}
   if(!res.lines.length){if(op.kind==="deptSettings"||op.kind==="extra"||op.kind==="checkins")res.skip=true;else res.lines.push(String(op.label||"Item").replace(/\bcurrent\b/g,"local").replace(/\bbackup\b/g,"live"));}
@@ -17005,7 +17035,7 @@ function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,
   const _rawChanges=changes.slice(),_rawConflicts=conflicts.slice(),_lineIds=new Map(),_lineById={};_rawChanges.forEach((x,i)=>{const id="u"+i;_lineIds.set(x,id);_lineById[id]=x;});
   const _selectedDiffLines=new Set(noPending?[]:_rawChanges.filter(x=>_rawConflicts.indexOf(x)<0).map(x=>_lineIds.get(x)));
   {const _c=_collapseScheduleLines(changes,conflicts);changes=_c.changes;conflicts=_c.conflicts;}
-  const _pick={disabled:false,idsOf:x=>{const t=String(x);if(/ — live only$/.test(t.split("")[0]))return [];const whole=_lineIds.get(t);if(whole)return [whole];const m=t.indexOf("\u0001"),lines=m>=0?t.slice(m+1).split("\n"):[t];return lines.map(l=>_lineIds.get(l)).filter(Boolean);},checked:ids=>ids.length>0&&ids.every(x=>_selectedDiffLines.has(x))};
+  const _pick={disabled:false,idsOf:x=>{const t=String(x);if(/ — live only$/.test(t.split("\u0001")[0]))return [];const whole=_lineIds.get(t);if(whole)return [whole];const m=t.indexOf("\u0001"),lines=m>=0?t.slice(m+1).split("\n"):[t];return lines.map(l=>_lineIds.get(l)).filter(Boolean);},checked:ids=>ids.length>0&&ids.every(x=>_selectedDiffLines.has(x))};
   const _PICK_SECS=new Set(["schedule","demand","people","details","detailsReplace","status"]);
   return new Promise(res=>{
     // A short, one-time clarifying note for the specific case where this project's shared app-wide settings have genuinely never been synced before (see _lastPulledAppConfig's own comment) —… [C1058]
@@ -17498,7 +17528,7 @@ const _CONNECT_ROLLBACK_STORAGE_KEYS=["hotel_cfg","hotel_assign","hotel_demand",
 function _captureConnectRollback(){
   const storage={};_CONNECT_ROLLBACK_STORAGE_KEYS.forEach(k=>{try{storage[k]=localStorage.getItem(k);}catch(e){storage[k]=null;}});
   const state=JSON.stringify({CFG,ASSIGN,DEMAND,LEAVE_REQUESTS,CHECKINS,LEAVES,SNAPS,dirtyAssign:_dirtyAssignRows,dirtyDemand:_dirtyDemandWeeks,dirtyLeave:_dirtyLeaveIds,dirtyCheckin:_dirtyCheckinRows,dirtyConfig:_dirtyConfig,cfgBase:_cfgSyncBase,leaveBase:_leaveSyncBase,pending:PENDING,pushFailed:_pushFailureLatched,localRev:_localSyncRevision,confirmedRev:_confirmedSyncRevision});
-  try{localStorage.setItem(PRE_LIVE_ROSTER_BACKUP_KEY,JSON.stringify({capturedAt:new Date().toISOString(),appVersion:APP_VERSION,note:"Roster/settings held immediately before the latest live connection attempt.",cfg:CFG}));}catch(e){_storageFail(PRE_LIVE_ROSTER_BACKUP_KEY,e);}
+  try{localStorage.setItem(PRE_LIVE_ROSTER_BACKUP_KEY,JSON.stringify({capturedAt:new Date().toISOString(),appVersion:APP_VERSION,note:"Roster/settings held immediately before the latest live connection attempt.",cfg:CFG}));}catch(e){_swallow("optional connect safety copy",e);}
   return{state,storage};
 }
 function _restoreConnectRollback(snap){
@@ -19267,8 +19297,10 @@ function _backupRestorePlan(target){_backupPlanId.n=0;const ops=[],add=(o)=>{o.i
   const fields=["occ","arr","dep","credits","ooo","house","events","transportation","eventsNote","transportationNote","covers1","covers2","covers3","unassigned"],curD=_demandDateView(DEMAND),bakD=_demandDateView(target.demand);new Set([...curD.keys(),...bakD.keys()]).forEach(mapKey=>{const rec=curD.get(mapKey)||bakD.get(mapKey),date=rec.date,dept=rec.dept;fields.forEach(field=>{const a=((curD.get(mapKey)||{}).fields||{})[field],b=((bakD.get(mapKey)||{}).fields||{})[field];if(_sameValue(a,b))return;add({section:"demand",kind:"demand",dept,dateFrom:date,dateTo:date,field,target:JSON.parse(JSON.stringify(b??null)),label:propertyLabelForDept(rec.dept)+" demand — "+date+" — "+(DEMAND_FIELD_LABELS[field]||field)+": this device "+_formatDiffValue("demand",field,a)+" · backup file "+_formatDiffValue("demand",field,b)});});});
   new Set([...Object.keys(LEAVE_REQUESTS||{}),...Object.keys(target.leaveRequests||{})]).forEach(id=>{const a=LEAVE_REQUESTS[id],b=target.leaveRequests[id];if(_sameValue(a,b))return;const r=b||a||{};add({section:"leave",kind:"leave",key:id,target:JSON.parse(JSON.stringify(b??null)),dateFrom:r.from||null,dateTo:r.to||r.from||null,label:"Leave request — "+(r.name||id)+" — "+(r.from||"date not recorded")});});
   DEPT_KEYS.forEach(dp=>{const a=(CHECKINS||{})[dp]||{},b=(target.checkins||{})[dp]||{};new Set([...Object.keys(a),...Object.keys(b)]).forEach(wk=>{const aw=a[wk]||{},bw=b[wk]||{};new Set([...Object.keys(aw),...Object.keys(bw)]).forEach(name=>{if(_sameValue(aw[name],bw[name]))return;add({section:"checkins",kind:"checkins",dept:dp,week:wk,person:name,target:JSON.parse(JSON.stringify(bw[name]??null)),dateFrom:wk,dateTo:dateAddIso(wk,6),label:"Check-ins — "+deptLabel(dp)+" — "+name+" — week of "+wk});});});});
-  const curAW={},bakAW={};SHARED_APP_CFG_KEYS.forEach(k=>{curAW[k]=CFG[k];bakAW[k]=target.cfg[k];});Object.keys(bakAW).forEach(k=>{if(!_sameValue(curAW[k],bakAW[k]))add({section:"settings",kind:"appSetting",key:k,target:JSON.parse(JSON.stringify(bakAW[k]??null)),label:"App-wide setting — "+(APP_WIDE_SETTING_LABELS[k]||k)});});
-  const _curX=_fullBackupExtrasSnapshot()||{};_FULL_BACKUP_EXTRA_SPECS.forEach(([prop,label])=>{if(!_extraSame(prop,_curX[prop],(target.extras||{})[prop]))add({section:"extras",kind:"extra",key:prop,target:JSON.parse(JSON.stringify((target.extras||{})[prop]??{})),label:"Additional app data — "+label});});return ops;}
+  const curAW={},bakAW={};SHARED_APP_CFG_KEYS.forEach(k=>{curAW[k]=CFG[k];bakAW[k]=target.cfg[k];});Object.keys(bakAW).forEach(k=>{if(_sameValue(curAW[k],bakAW[k]))return;if(k==="paycomNameAliases"){
+    const a=(curAW[k]&&typeof curAW[k]==="object")?curAW[k]:{},b=(bakAW[k]&&typeof bakAW[k]==="object")?bakAW[k]:{};new Set([...Object.keys(a),...Object.keys(b)]).forEach(name=>{const has=Object.prototype.hasOwnProperty.call(b,name);if(_sameValue(a[name],b[name])&&Object.prototype.hasOwnProperty.call(a,name)===has)return;add({section:"settings",kind:"appSettingLeaf",key:k,subkey:name,hasTarget:has,target:has?JSON.parse(JSON.stringify(b[name])):null,label:"App-wide setting — Paycom name alias — "+name});});
+  }else add({section:"settings",kind:"appSetting",key:k,target:JSON.parse(JSON.stringify(bakAW[k]??null)),label:"App-wide setting — "+(APP_WIDE_SETTING_LABELS[k]||k)});});
+  const _curX=_fullBackupExtrasSnapshot()||{};_FULL_BACKUP_EXTRA_SPECS.forEach(([prop,label])=>{const targetValue=JSON.parse(JSON.stringify((target.extras||{})[prop]??{})),r=_extraCompare(prop,_curX[prop],targetValue);if(r.onlyBak.length)add({section:"extras",kind:"extra",key:prop,extraMode:"onlyBak",target:targetValue,label:"Additional app data — "+label+" — only in backup"});if(r.changed.length)add({section:"extras",kind:"extra",key:prop,extraMode:"changed",target:targetValue,label:"Additional app data — "+label+" — changed"});if(r.onlyCur.length)add({section:"extras",kind:"extra",key:prop,extraMode:"onlyCur",target:targetValue,label:"Additional app data — "+label+" — only on this device"});});return ops;}
 function dateAddIso(iso,n){const d=new Date(iso+"T00:00:00");d.setDate(d.getDate()+Number(n||0));return weekKey(d);}
 function _backupOpInRange(op,from,to){if(!op.dateFrom&&!op.dateTo)return true;return (!to||op.dateFrom<=to)&&(!from||(op.dateTo||op.dateFrom)>=from);}
 /* The restore window is defined with the shared difference list (_showBackupItemReview). */
@@ -19278,7 +19310,7 @@ function _setDemandDateField(dept,date,field,value){const isDB=propertyKeyForDep
 async function _applyBackupSelectedOperations(target,ops){let _safetyOk=true;try{localStorage.setItem("hotel_pre_overwrite_backup",JSON.stringify(Object.assign(_fullBackupObject(),{savedAt:new Date().toISOString()})));delete _storageFailed["hotel_pre_overwrite_backup"];try{_updateStorageBanner();}catch(eB){}}catch(e){_safetyOk=false;_storageFailed["hotel_pre_overwrite_backup"]=1;try{_updateStorageBanner();}catch(eB){}}
   /* AUDIT S6-03: never overwrite data without a recoverable copy unless the user explicitly accepts that */
   if(!_safetyOk&&!(await uiConfirm("A safety copy of your current data could not be stored (there is not enough free browser storage for a second copy), so this import cannot be undone. Cancel, export a JSON backup first (Settings, Export) and import again, or continue without a safety copy.","No safety copy")))return;
-  const bA=JSON.parse(JSON.stringify(ASSIGN)),bD=JSON.parse(JSON.stringify(DEMAND)),bL=JSON.parse(JSON.stringify(LEAVE_REQUESTS)),bC=JSON.parse(JSON.stringify(CHECKINS)),bCfg=JSON.parse(JSON.stringify(CFG));let cfgChanged=false,extrasChanged=false;ops.forEach(o=>{if(o.kind==="schedule")_setScheduleDateValue(ASSIGN,o.dept,o.person,o.dateFrom,o.target);else if(o.kind==="demand")_setDemandDateField(o.dept||"DTFO",o.dateFrom,o.field,o.target);else if(o.kind==="roster"){const D=CFG[o.dept],i=(D.staff||[]).findIndex(x=>x.n===o.person),cur=i>=0?D.staff[i]:null;if(o.target){const rec=Object.assign({},o.target);if(cur){["avail","availDates","off"].forEach(k=>{if(cur[k]!==undefined)rec[k]=JSON.parse(JSON.stringify(cur[k]));});D.staff[i]=rec;}else D.staff.push(rec);}else if(i>=0)D.staff.splice(i,1);cfgChanged=true;}else if(o.kind==="availDate"){const st=(CFG[o.dept].staff||[]).find(x=>x.n===o.person);if(st){st.availDates=st.availDates||{};if(o.target)st.availDates[o.key]=JSON.parse(JSON.stringify(o.target));else delete st.availDates[o.key];cfgChanged=true;}}else if(o.kind==="staffField"){const st=(CFG[o.dept].staff||[]).find(x=>x.n===o.person);if(st){if(o.target==null)delete st[o.field];else st[o.field]=JSON.parse(JSON.stringify(o.target));cfgChanged=true;}}else if(o.kind==="deptSettings"){const staff=CFG[o.dept].staff;CFG[o.dept]=Object.assign({},JSON.parse(JSON.stringify(o.target)),{staff});cfgChanged=true;}else if(o.kind==="appSetting"){if(_unsafeKey(String(o.key)))return;if(o.target==null)delete CFG[o.key];else CFG[o.key]=JSON.parse(JSON.stringify(o.target));cfgChanged=true;}else if(o.kind==="leave"){if(o.target)LEAVE_REQUESTS[o.key]=JSON.parse(JSON.stringify(o.target));else delete LEAVE_REQUESTS[o.key];}else if(o.kind==="checkins"){CHECKINS[o.dept]=CHECKINS[o.dept]||{};CHECKINS[o.dept][o.week]=CHECKINS[o.dept][o.week]||{};if(o.target)CHECKINS[o.dept][o.week][o.person]=JSON.parse(JSON.stringify(o.target));else delete CHECKINS[o.dept][o.week][o.person];}else if(o.kind==="extra"){const spec=_FULL_BACKUP_EXTRA_SPECS.find(x=>x[0]===o.key);if(spec){spec[3](JSON.parse(JSON.stringify(o.target)));save(spec[4],o.target);extrasChanged=true;}}});if(cfgChanged){_markConfigDirty(bCfg);const p=_pullingConfigNow;_pullingConfigNow=true;try{save("hotel_cfg",CFG);}finally{_pullingConfigNow=p;}}_markChangedAssignmentRows(bA,ASSIGN);new Set([...Object.keys(bD),...Object.keys(DEMAND)]).forEach(w=>{if(!_sameValue(bD[w],DEMAND[w]))_markDemandDirty(w);});new Set([...Object.keys(bL),...Object.keys(LEAVE_REQUESTS)]).forEach(id=>{if(!_sameValue(bL[id],LEAVE_REQUESTS[id]))_protectLeaveId(id);});DEPT_KEYS.forEach(dp=>new Set([...Object.keys(bC[dp]||{}),...Object.keys(CHECKINS[dp]||{})]).forEach(wk=>new Set([...Object.keys((bC[dp]||{})[wk]||{}),...Object.keys((CHECKINS[dp]||{})[wk]||{})]).forEach(n=>{if(!_sameValue(((bC[dp]||{})[wk]||{})[n],((CHECKINS[dp]||{})[wk]||{})[n]))_markCheckinDirty(dp,wk,n);})));save("hotel_assign",ASSIGN);save("hotel_demand",DEMAND);save("hotel_leaverequests",LEAVE_REQUESTS);save("hotel_checkins",CHECKINS);_flagPendingLocalWork();_reconcilePendingFlag();_applySyncUiState();render();{const _shared=ops.some(o=>o.kind!=="extra");if(_shared)_setRestoreHold(true);flashNote(!_shared?("Restored "+nfmt(ops.length)+" item"+(ops.length===1?"":"s")+" to this browser only. These are not shared with other devices, so there is nothing to upload."):(SUPABASE_CLIENT?"Selected backup items restored on this device only. Nothing is sent to live until you press Review & upload in the header. If they turn out to match live already, the review will say so.":"Selected backup items restored on this device. When you connect, you will be asked to review them before anything replaces live data."));}}
+  const bA=JSON.parse(JSON.stringify(ASSIGN)),bD=JSON.parse(JSON.stringify(DEMAND)),bL=JSON.parse(JSON.stringify(LEAVE_REQUESTS)),bC=JSON.parse(JSON.stringify(CHECKINS)),bCfg=JSON.parse(JSON.stringify(CFG)),extraSelections=new Map();let cfgChanged=false,extrasChanged=false;ops.forEach(o=>{if(o.kind==="schedule")_setScheduleDateValue(ASSIGN,o.dept,o.person,o.dateFrom,o.target);else if(o.kind==="demand")_setDemandDateField(o.dept||"DTFO",o.dateFrom,o.field,o.target);else if(o.kind==="roster"){const D=CFG[o.dept],i=(D.staff||[]).findIndex(x=>x.n===o.person),cur=i>=0?D.staff[i]:null;if(o.target){const rec=Object.assign({},o.target);if(cur){["avail","availDates","off"].forEach(k=>{if(cur[k]!==undefined)rec[k]=JSON.parse(JSON.stringify(cur[k]));});D.staff[i]=rec;}else D.staff.push(rec);}else if(i>=0)D.staff.splice(i,1);cfgChanged=true;}else if(o.kind==="availDate"){const st=(CFG[o.dept].staff||[]).find(x=>x.n===o.person);if(st){st.availDates=st.availDates||{};if(o.target)st.availDates[o.key]=JSON.parse(JSON.stringify(o.target));else delete st.availDates[o.key];cfgChanged=true;}}else if(o.kind==="staffField"){const st=(CFG[o.dept].staff||[]).find(x=>x.n===o.person);if(st){if(o.target==null)delete st[o.field];else st[o.field]=JSON.parse(JSON.stringify(o.target));cfgChanged=true;}}else if(o.kind==="deptSettings"){const staff=CFG[o.dept].staff;CFG[o.dept]=Object.assign({},JSON.parse(JSON.stringify(o.target)),{staff});cfgChanged=true;}else if(o.kind==="appSetting"){if(_unsafeKey(String(o.key)))return;if(o.target==null)delete CFG[o.key];else CFG[o.key]=JSON.parse(JSON.stringify(o.target));cfgChanged=true;}else if(o.kind==="appSettingLeaf"){if(_unsafeKey(String(o.key))||_unsafeKey(String(o.subkey)))return;const map=(CFG[o.key]&&typeof CFG[o.key]==="object")?CFG[o.key]:(CFG[o.key]={});if(o.hasTarget)map[o.subkey]=JSON.parse(JSON.stringify(o.target));else delete map[o.subkey];cfgChanged=true;}else if(o.kind==="leave"){if(o.target)LEAVE_REQUESTS[o.key]=JSON.parse(JSON.stringify(o.target));else delete LEAVE_REQUESTS[o.key];}else if(o.kind==="checkins"){CHECKINS[o.dept]=CHECKINS[o.dept]||{};CHECKINS[o.dept][o.week]=CHECKINS[o.dept][o.week]||{};if(o.target)CHECKINS[o.dept][o.week][o.person]=JSON.parse(JSON.stringify(o.target));else delete CHECKINS[o.dept][o.week][o.person];}else if(o.kind==="extra"){let rec=extraSelections.get(o.key);if(!rec){rec={target:o.target,modes:new Set()};extraSelections.set(o.key,rec);}rec.modes.add(o.extraMode);}});extraSelections.forEach((rec,key)=>{const spec=_FULL_BACKUP_EXTRA_SPECS.find(x=>x[0]===key);if(!spec)return;const merged=_extraMergeSelected(spec[2](),rec.target,key,rec.modes);spec[3](merged);save(spec[4],merged);extrasChanged=true;});if(cfgChanged){_markConfigDirty(bCfg);const p=_pullingConfigNow;_pullingConfigNow=true;try{save("hotel_cfg",CFG);}finally{_pullingConfigNow=p;}}_markChangedAssignmentRows(bA,ASSIGN);new Set([...Object.keys(bD),...Object.keys(DEMAND)]).forEach(w=>{if(!_sameValue(bD[w],DEMAND[w]))_markDemandDirty(w);});new Set([...Object.keys(bL),...Object.keys(LEAVE_REQUESTS)]).forEach(id=>{if(!_sameValue(bL[id],LEAVE_REQUESTS[id]))_protectLeaveId(id);});DEPT_KEYS.forEach(dp=>new Set([...Object.keys(bC[dp]||{}),...Object.keys(CHECKINS[dp]||{})]).forEach(wk=>new Set([...Object.keys((bC[dp]||{})[wk]||{}),...Object.keys((CHECKINS[dp]||{})[wk]||{})]).forEach(n=>{if(!_sameValue(((bC[dp]||{})[wk]||{})[n],((CHECKINS[dp]||{})[wk]||{})[n]))_markCheckinDirty(dp,wk,n);})));save("hotel_assign",ASSIGN);save("hotel_demand",DEMAND);save("hotel_leaverequests",LEAVE_REQUESTS);save("hotel_checkins",CHECKINS);_flagPendingLocalWork();_reconcilePendingFlag();_applySyncUiState();render();{const _shared=ops.some(o=>o.kind!=="extra");if(_shared)_setRestoreHold(true);flashNote(!_shared?("Restored "+nfmt(ops.length)+" item"+(ops.length===1?"":"s")+" to this browser only. These are not shared with other devices, so there is nothing to upload."):(SUPABASE_CLIENT?"Selected backup items restored on this device only. Nothing is sent to live until you press Review & upload in the header. If they turn out to match live already, the review will say so.":"Selected backup items restored on this device. When you connect, you will be asked to review them before anything replaces live data."));}}
 function _backupImportSectionForLine(line){
   const c=_categorizeConflictLine(String(line).replace(/\bcurrent\b/g,"local").replace(/\bbackup\b/g,"live"));
   if(c==="Staff availability")return "availability";
@@ -19541,8 +19573,8 @@ function _renderSnapDiffHtml(d){
     +cat("Restoring would change",d.changed,"#c9891b")
     +cat("Restoring would put back",d.removed,"#2c7a4b");
 }
-function showHistory(dept){
-  dept=dept||DEPT;
+function showHistory(dept,wkFilter){
+  dept=dept||DEPT;wkFilter=wkFilter||"";
   const curWk=weekKey(WEEK_START);
   // Every week that has a saved version, newest version first within each. [C1167]
   const rows=[];
@@ -19552,8 +19584,13 @@ function showHistory(dept){
     });
   }catch(e){}
   rows.sort((a,b)=>(a.v.ts<b.v.ts?1:-1));
+  // Week picker: the unfiltered list shows only the newest 60 versions across ALL weeks, so an older week can fall off the end even though it was restored from a backup. Picking a week lists every saved version of that week, uncapped.
+  const _wkCount={};rows.forEach(o=>{_wkCount[o.w]=(_wkCount[o.w]||0)+1;});
+  const _wkPick=`<div style="margin-bottom:8px"><label class="small"><b>Week</b> <select onchange="showHistory('${jsArg(dept)}',this.value)"><option value="">Newest 60 versions (all weeks)</option>`
+    +Object.keys(_wkCount).sort().reverse().map(w=>`<option value="${esc(w)}"${w===wkFilter?" selected":""}>${esc(w)} (${_wkCount[w]} version${_wkCount[w]===1?"":"s"})</option>`).join("")+`</select></label></div>`;
+  const _shown=wkFilter?rows.filter(o=>o.w===wkFilter):rows.slice(0,60);
   const _schedHtml=rows.length
-    ? rows.slice(0,60).map(o=>{
+    ? _shown.map(o=>{
         const _n=Object.keys(o.v.days||{}).length;
         const _note=_snapNoteLabel(o.v.note);
         // Computed for every week, not only the one on screen. The detail is the whole reason to open this list - without it a past week shows a bare "restore" link and no way to judge what it would… [C1168]
@@ -19564,7 +19601,7 @@ function showHistory(dept){
           +`<span class="muted">\u00b7 ${_n} staff member${_n===1?"":"s"}</span>`
           +(_d?`<div style="margin-top:2px">${_renderSnapDiffHtml(_d)}</div>`:"")
           +`</div>`;
-      }).join("")+(rows.length>60?`<div class="muted small">\u2026 and ${rows.length-60} older</div>`:"")
+      }).join("")+(!wkFilter&&rows.length>60?`<div class="muted small">\u2026 and ${rows.length-60} older. Pick a week above to see them.</div>`:"")
     : `<i class="muted">No schedule versions saved for ${esc(CFG[dept].label)} yet. One is written automatically when a schedule is edited here, at most once an hour.</i>`;
 
   // Settings versions cover every department at once, so each one offers a scoped restore: this department
@@ -19606,7 +19643,7 @@ function showHistory(dept){
     <div class="small muted">
       Restoring a schedule changes only the specified department and week. Settings and roster versions are captured for the whole app at once, but they are segmented and can be restored by department settings, app-wide settings, or both.
     </div></div>`;
-  openGenericViewModal("Version history \u2014 "+CFG[dept].label,_scopeNote+_schedHtml+_cfgHtml);
+  openGenericViewModal("Version history \u2014 "+CFG[dept].label,_scopeNote+_wkPick+_schedHtml+_cfgHtml);
 }
 async function restoreSnap(i,dept,week){dept=dept||DEPT;const wk=week||weekKey(WEEK_START);const s=((SNAPS[dept]||{})[wk]||[])[i];if(!s)return;
   const _rd=_diffSnapshotAgainstCurrent(dept,wk,s.days),_ri=[];_rd.added.forEach(x=>_ri.push("Clear: "+x));_rd.changed.forEach(x=>_ri.push("Change: "+x));_rd.removed.forEach(x=>_ri.push("Put back: "+x));
