@@ -2907,6 +2907,23 @@
     .exportStaffToggleText{display:block}.exportStaffToggleText>*{display:block;margin-left:0!important}
   }
 input.covin::-webkit-outer-spin-button,input.covin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}input.covin{-moz-appearance:textfield;appearance:textfield;}
+
+/* COMPACT HEADER (phones): tighter paddings, smaller tab/ghost buttons so the header wraps into fewer rows */
+@media(max-width:600px){
+  header{padding:4px 8px;gap:4px;}
+  header h1{font-size:14px;}
+  header .ver{font-size:10px;}
+  header button,header .deptbtn,header .ghostw,header select{padding:2px 6px;font-size:11.5px;min-height:0;line-height:1.2;}
+  #viewModeBtn{padding:2px 6px;}
+  header .tag>*{margin:0;}
+  header .tag{width:auto;flex:1 1 100%;}
+  header .weeknav{padding:3px 8px;}
+  header .tag{row-gap:4px;gap:4px;font-size:12px;}
+  #appHeaderSubRow{gap:4px;}
+}
+/* COMPACT: the status chip is the single sync control (click it); the duplicate header button is hidden */
+#headerConnect{display:none!important;}
+@media(max-width:600px){#viewModeBtn{font-size:0!important;padding:2px 7px;}#viewModeBtn::before{content:"\1F5A5";font-size:13px;}}
 </style>
 </head>
 <body>
@@ -3335,6 +3352,7 @@ input.covin::-webkit-outer-spin-button,input.covin::-webkit-inner-spin-button{-w
 const APP_VERSION="2.8";
 const _SYNC_DATA_PRESENT_AT_LOAD=(function(){try{return ["hotel_cfg","hotel_assign","hotel_demand","hotel_leaverequests","hotel_checkins"].some(k=>localStorage.getItem(k)!=null);}catch(e){return false;}})();
 document.getElementById("ver").textContent="v"+APP_VERSION;
+document.getElementById("syncStatus").addEventListener("click",function(){const hc=document.getElementById("headerConnect");if(hc&&typeof hc.onclick==="function")hc.onclick();});
 function _versionIsBefore24(v){const m=String(v||"").match(/^(\d+)(?:\.(\d+))?/);if(!m)return true;const a=+m[1],b=+(m[2]||0);return a<2||(a===2&&b<4);}
 /* IN-PAGE DIALOGS (native prompt/confirm/alert are blocked in sandboxed iframes) ---------- */
 function uiAlert(msg){return uiDialog(msg,["OK"]).then(()=>{});}
@@ -4141,6 +4159,7 @@ function _livePinSessionList(){
 function _activeLivePinSession(){const l=_livePinSessionList();return l.length?l[0]:null;}
 function _storeLivePinSession(rec,keepOthers){
   let list=keepOthers?_livePinSessionList():[];
+  try{_revokeLivePinTokens(list.filter(r=>(r.dept||"")===(rec.dept||"")&&r.token!==rec.token));}catch(e){}
   list=list.filter(r=>(r.dept||"")!==(rec.dept||""));/* a PIN for the same department (or a second shared PIN) replaces its own earlier session */
   list.unshift(rec);sessionStorage.setItem(LIVE_PIN_SESSION_KEY,JSON.stringify(list.slice(0,5)));
   try{_cfgBlockedUntil=0;}catch(e){}/* A new PIN may now cover the departments a blocked config save needed */
@@ -9405,16 +9424,16 @@ let DEMAND=load("hotel_demand",{});        // DEMAND[demandKey][dayIdx] = {occ,a
 // DEMAND is keyed by week alone, which is why Housekeeping's Occupancy/Arrivals/Departures mirror Front Office's - they are not copied, they are literally the same record. [C456]
 function demandKeyFor(dept,wk){return propertyKeyForDept(dept)==="DBPROP"?(DEMAND_DB_PREFIX+wk):wk;}
 function demandKey(wk){return demandKeyFor(DEPT,wk);}
-let DEPT="DTFO"; let VIEW="schedule"; let EDIT=false; let EDIT_DEPT=null; let EDITMEM={};
+let DEPT="DTFO"; let VIEW="schedule"; let EDIT=false; let EDIT_DEPT=null; let EDITMEM={}; let LOGINS=[];
 // The likely real cause behind "asked to enter PIN mult times" to "check entire workflow". [C457]
 function _saveEditSession(){
-  try{sessionStorage.setItem("hotel_editSession",JSON.stringify({EDIT,EDIT_DEPT,EDITMEM,CURRENT_USER}));}catch(e){}
+  try{sessionStorage.setItem("hotel_editSession",JSON.stringify({EDIT,EDIT_DEPT,EDITMEM,CURRENT_USER,LOGINS}));}catch(e){}
 }
 function _loadEditSessionOnBoot(){
   try{
     const raw=sessionStorage.getItem("hotel_editSession");if(!raw)return;
     const s=_canonicalizeDepartmentData(JSON.parse(raw));
-    EDIT=!!s.EDIT;EDIT_DEPT=s.EDIT_DEPT||null;EDITMEM=s.EDITMEM||{};CURRENT_USER=s.CURRENT_USER||null;
+    EDIT=!!s.EDIT;EDIT_DEPT=s.EDIT_DEPT||null;EDITMEM=s.EDITMEM||{};CURRENT_USER=s.CURRENT_USER||null;LOGINS=Array.isArray(s.LOGINS)?s.LOGINS.filter(x=>x&&x._lk):[];
   }catch(e){} // corrupt/unavailable sessionStorage — safe to simply stay logged-out, matching this app's own established defensive-default convention elsewhere
 }
 let WEEK_START=mondayOfWeekStartThu(new Date());
@@ -10336,7 +10355,7 @@ let _enteringSettingsFresh=false;
 // A multi-cell selection is inherently tied to ONE specific department's schedule grid; switching to a different department (different staff/cells entirely) or away from the schedule view… [C525]
 function clearMultiSelectOnNav(){if(MULTISEL.active||MULTISEL.cells.size){MULTISEL.active=false;MULTISEL.cells.clear();MULTISEL.lastCell=null;BULK_SEGS=[{a:"",b:""}];renderMultiSelBar();}try{positionFillHandle();}catch(e){}try{applyMobileSelectionHighlight();}catch(e){}_focusedCell=null;}
 // Measured directly (real CPU profiling, not guessing): a single setDept() call was doing TWO full render() passes back to back (direct instrumentation shows render() ran twice, and the large… [C526]
-function setDept(d){d=canonicalDeptKey(d);if(!DEPT_KEYS.includes(d))return;SCROLLMEM[curViewKey()]=window.scrollY;if(EDIT&&EDIT_DEPT)EDITMEM[EDIT_DEPT]=CURRENT_USER||true;clearMultiSelectOnNav();const _weekAnchor=new Date(WEEK_START);_weekAnchor.setDate(_weekAnchor.getDate()+3);DEPT=d;rebuildWeekStart(_weekAnchor);VIEW="schedule";const m=EDITMEM[d];EDIT=!!m;EDIT_DEPT=EDIT?d:null;CURRENT_USER=(m&&m!==true)?m:CURRENT_USER;
+function setDept(d){d=canonicalDeptKey(d);if(!DEPT_KEYS.includes(d))return;try{setTimeout(()=>{try{_applySyncUiState();}catch(e){}},0);}catch(e){}SCROLLMEM[curViewKey()]=window.scrollY;if(EDIT&&EDIT_DEPT&&!EDITMEM[EDIT_DEPT])EDITMEM[EDIT_DEPT]=CURRENT_USER||true;clearMultiSelectOnNav();const _weekAnchor=new Date(WEEK_START);_weekAnchor.setDate(_weekAnchor.getDate()+3);DEPT=d;rebuildWeekStart(_weekAnchor);VIEW="schedule";const m=EDITMEM[d];EDIT=!!m;EDIT_DEPT=EDIT?d:null;CURRENT_USER=(m&&m!==true)?m:CURRENT_USER;
   if(!EDIT&&typeof SUPA_USER!=="undefined"&&SUPA_USER&&typeof supaCanEdit==="function"&&supaCanEdit(d)){
     CURRENT_USER={name:SUPA_USER.email,role:SUPA_USER.role};EDIT=true;EDIT_DEPT=d;EDITMEM[d]=CURRENT_USER;
   }
@@ -10569,7 +10588,7 @@ async function toggleLock(){const wk=weekKey(WEEK_START);
   LOCKS[DEPT]=LOCKS[DEPT]||{};LOCKS[DEPT][wk]=!LOCKS[DEPT][wk];save("hotel_locks",LOCKS);render();}
 function curAssign(){const wk=weekKey(WEEK_START);ASSIGN[DEPT]=ASSIGN[DEPT]||{};ASSIGN[DEPT][wk]=ASSIGN[DEPT][wk]||{};return ASSIGN[DEPT][wk];}
 function cellVal(name,day){if(_unsafeKey(String(name)))return "";const rows=curAssign(),a=Object.prototype.hasOwnProperty.call(rows,name)?rows[name]:null;return (a&&a[day]!=null)?a[day]:"";}
-function setCell(name,day,val){if(!EDIT){return;}const _nameErr=_staffNameValidationMessage(name);if(_nameErr){uiAlert(_nameErr+" The cell was not changed.");return;}/* snapshot handled lazily on boot for weeks that have become past */if(weekLocked()){uiAlert("This week is locked"+(weekIsPast()?" (past week — historical record).":".")+" Unlock to edit.");render();return;}logChange("cell",name+" "+DOW[day]+" = "+(val||"(clear)"));const _localOnly=!SUPABASE_CLIENT;if(_localOnly)setPending(true);const wk=weekKey(WEEK_START);const a=curAssign();a[name]=a[name]||{};_setPendingUndoLocation({kind:"schedule",dept:DEPT,week:wk,name,day});const _oldCellVal=a[name][day];if(val==="")delete a[name][day];else a[name][day]=val;_markAssignDirty(DEPT,wk,name);save("hotel_assign",ASSIGN);pushCell(DEPT,wk,name,day,val);autoSnap();
+function setCell(name,day,val){try{_reconcileLiveLocks("expired");}catch(e){}if(!EDIT){return;}const _nameErr=_staffNameValidationMessage(name);if(_nameErr){uiAlert(_nameErr+" The cell was not changed.");return;}/* snapshot handled lazily on boot for weeks that have become past */if(weekLocked()){uiAlert("This week is locked"+(weekIsPast()?" (past week — historical record).":".")+" Unlock to edit.");render();return;}logChange("cell",name+" "+DOW[day]+" = "+(val||"(clear)"));const _localOnly=!SUPABASE_CLIENT;if(_localOnly)setPending(true);const wk=weekKey(WEEK_START);const a=curAssign();a[name]=a[name]||{};_setPendingUndoLocation({kind:"schedule",dept:DEPT,week:wk,name,day});const _oldCellVal=a[name][day];if(val==="")delete a[name][day];else a[name][day]=val;_markAssignDirty(DEPT,wk,name);save("hotel_assign",ASSIGN);pushCell(DEPT,wk,name,day,val);autoSnap();
   // Cause, this function has never cleared the whole-week ACTUAL hours override (the plain, typeable "Hrs" cell at the end of each staff row, set via setActual() — a SEPARATE mechanism from the… [C552]
   try{if(ACTUAL[DEPT]&&ACTUAL[DEPT][wk]&&ACTUAL[DEPT][wk][name]!=null){delete ACTUAL[DEPT][wk][name];save("hotel_actual",ACTUAL);}}catch(e){}
   // This already cleared a stale WHOLE-WEEK actual-hours override the moment any cell changed (see the comment on the block just above) — but never the PER-DAY ACTUALD override for the SPECIFIC… [C553]
@@ -14983,7 +15002,8 @@ function _resolvedSyncState(){
       const awaitingReal=_awaitingSyncChoice&&(now-_uiAwaitSince>=300);if(_awaitingSyncChoice&&!awaitingReal)_syncUiSchedule(340-(now-_uiAwaitSince));
       const hard=!!(awaitingReal||_comparisonMismatchCount>0||_pushFailureLatched||SYNC_ERR||!navigator.onLine),prev=_uiShown?_uiShown.status:null;
       /* comparing this device with live before any question has been asked: not a result yet, so the label does not change */
-      const checking=(_syncReviewPending||_awaitingSyncChoice)&&!awaitingReal&&!_reviewUploadInProgress;
+      let checking=(_syncReviewPending||_awaitingSyncChoice)&&!awaitingReal&&!_reviewUploadInProgress;
+      if(checking){_chkSince=_chkSince||now;if(now-_chkSince>25000&&!_syncReviewFlowPromise&&!_pinRebindActive&&!_pinCheckingSince){_syncReviewPending=false;_awaitingSyncChoice=false;_chkSince=0;checking=false;}}else _chkSince=0;
       if(_reviewUploadInProgress&&!hard){_uiSoftSince=_uiSoftSince||now;out={status:"uploading…",color:"#c9891b",action:"uploading"};}
       else if(checking&&!hard){out=_pinRebindActive?{status:"checking PIN…",color:"#c9891b",action:"checkingpin"}:(prev==="connecting…")?_uiConnecting():_uiSyncing();_syncUiSchedule(500);}
       else if(raw.status==="connected"){_uiSoftSince=0;_uiFeedSince=0;}
@@ -15005,6 +15025,7 @@ function _resolvedSyncState(){
   }catch(e){out=raw;}
   _uiShown=out;return out;
 }
+var _chkSince=0;
 function _heldBackWork(){
   const sc=_reviewAccessScope();if(!sc.loaded)return{total:0};
   const cnt={},depts=new Set();let total=0;const add=d=>{if(!d)return;const L=deptLabel(d);cnt[L]=(cnt[L]||0)+1;depts.add(d);total++;};
@@ -15022,10 +15043,13 @@ function _rawSyncState(){
   if(_awaitingSyncChoice||_syncReviewPending||_reviewUploadInProgress||_hasLocalSyncWork()||_comparisonMismatchCount>0)return {status:"review needed",color:"#e0a800",action:"review"};
   if(SYNC_ERR||!navigator.onLine||(!_realtimeTransportHealthy()&&Date.now()>=_realtimeGraceUntil))return {status:"review needed",color:"#e0a800",action:"retry"};
   if(document.visibilityState==="visible"&&_lastSyncVerifiedAt&&Date.now()-_lastSyncVerifiedAt>180000)return {status:"review needed",color:"#e0a800",action:"retry"};
+  if(_deviceOnlyUnlock())return {status:"local",color:"#c7d0da",action:"livelogin"};
   return {status:"connected",color:"#2c9e5f",action:"disconnect"};
 }
-function _applyHeaderSyncAction(s){const hc=el("headerConnect");if(!hc)return;if(s.action==="connecting"){hc.textContent="Connecting…";hc.title="Connecting to and verifying the shared live copy.";hc.onclick=null;}else if(s.action==="connect"){hc.textContent="Connect…";hc.title="Connect to the shared live copy — available even if Settings is hidden from view-only users";hc.onclick=headerConnectOrDisconnect;}else if(s.action==="checkingpin"){hc.textContent="Checking PIN…";hc.title="Checking this PIN with the live server.";hc.onclick=null;}else if(s.action==="review"&&s.held){hc.textContent="Log in\u2026";hc.title="Changes in "+s.heldText+" cannot be uploaded until you log in for that department.";hc.onclick=()=>_reviewLogin(s.depts);}else if(s.action==="review"){hc.textContent="Review & Upload…";hc.title="This device has changes that still need review. Nothing is sent until you choose.";hc.onclick=reviewAndUpload;}else if(s.action==="uploading"){hc.textContent="Uploading…";hc.title="A reviewed upload is in progress. Keep this tab open until it finishes.";hc.onclick=null;}else if(s.action==="syncing"){hc.textContent="Syncing…";hc.title="Changes are being confirmed with the live copy.";hc.onclick=null;}else if(s.action==="retry"){hc.textContent="Retry sync…";hc.title="This device is connected but is not currently receiving a confirmed live feed. Retry without discarding local data.";hc.onclick=retrySyncNow;}else{hc.textContent="Disconnect";hc.title="This device is connected to the shared live copy. Disconnect returns it to local-only mode.";hc.onclick=headerConnectOrDisconnect;}hc.style.display="inline";}
-function _applySyncUiState(){const s=_resolvedSyncState();setStatus(s.status,s.color);_applyHeaderSyncAction(s);return s;}
+/* Unlocked here, but only by a login the live copy has not confirmed: edits in this department stay on this device until the same PIN is entered while connected. */
+function _deviceOnlyUnlock(){try{const m=EDITMEM&&EDITMEM[DEPT];if(!m||m===true||!SUPABASE_CLIENT)return false;if(m.livePin===true)return false;if(SUPA_USER&&supaCanEdit(DEPT))return false;return _sessionsCover(_livePinSessionList(),DEPT)?false:true;}catch(e){return false;}}
+function _applyHeaderSyncAction(s){const hc=el("headerConnect");if(!hc)return;if(s.action==="connecting"){hc.textContent="Connecting…";hc.title="Connecting to and verifying the shared live copy.";hc.onclick=null;}else if(s.action==="connect"){hc.textContent="Connect…";hc.title="Connect to the shared live copy — available even if Settings is hidden from view-only users";hc.onclick=headerConnectOrDisconnect;}else if(s.action==="livelogin"){hc.textContent="Log in live\u2026";hc.title="Unlocked on this device only. Enter your PIN to make edits go to the live copy.";hc.onclick=()=>_reviewLogin([DEPT]);}else if(s.action==="checkingpin"){hc.textContent="Checking PIN…";hc.title="Checking this PIN with the live server.";hc.onclick=null;}else if(s.action==="review"&&s.held){hc.textContent="Log in\u2026";hc.title="Changes in "+s.heldText+" cannot be uploaded until you log in for that department.";hc.onclick=()=>_reviewLogin(s.depts);}else if(s.action==="review"){hc.textContent="Review & Upload…";hc.title="This device has changes that still need review. Nothing is sent until you choose.";hc.onclick=reviewAndUpload;}else if(s.action==="uploading"){hc.textContent="Uploading…";hc.title="A reviewed upload is in progress. Keep this tab open until it finishes.";hc.onclick=null;}else if(s.action==="syncing"){hc.textContent="Syncing…";hc.title="Changes are being confirmed with the live copy.";hc.onclick=null;}else if(s.action==="retry"){hc.textContent="Retry sync…";hc.title="This device is connected but is not currently receiving a confirmed live feed. Retry without discarding local data.";hc.onclick=retrySyncNow;}else{hc.textContent="Disconnect";hc.title="This device is connected to the shared live copy. Disconnect returns it to local-only mode.";hc.onclick=headerConnectOrDisconnect;}hc.style.display="inline";}
+function _applySyncUiState(){const s=_resolvedSyncState();setStatus(s.status,s.color);_applyHeaderSyncAction(s);try{const hc=el("headerConnect"),ss=el("syncStatus");if(ss){ss.style.cursor="pointer";ss.title=(s.heldText?"Held: "+s.heldText+". ":"")+((hc&&hc.textContent)||"")+" (click)";}}catch(e){}return s;}
 function _waitForScheduleSubscription(gen,timeoutMs){
   if(_realtimeScheduleReceiving&&gen===_subscriptionGeneration)return Promise.resolve(true);
   return new Promise(resolve=>{const item={gen,resolve,timer:null};item.timer=setTimeout(()=>{_scheduleReadyWaiters=_scheduleReadyWaiters.filter(x=>x!==item);resolve(false);},timeoutMs||8000);_scheduleReadyWaiters.push(item);});
@@ -15074,11 +15098,12 @@ function _guardDbWrites(client){
   if(typeof client.rpc==="function"){const realRpc=client.rpc.bind(client);client.rpc=function(){if(_restoreHold&&/^apply_/.test(String(arguments[0]||""))&&_restoreHoldActive())return noop;/* hotel_my_permissions and hotel_server_time only READ; the connect guard must not block them, or Review & upload cannot learn which departments this user may upload */if(_syncReviewPending&&!/^(hotel_my_permissions|hotel_server_time)$/.test(String(arguments[0]||""))){_blockedDbWrites++;return noop;}return realRpc.apply(client,arguments);};}
   return client;
 }
+function _capStatusLabel(t){t=String(t||"");if(t==="live"||t==="connected")return "connected";if(t==="local")return "local";if(/^connecting/i.test(t))return "connecting\u2026";if(/^login needed/i.test(t))return "local";return "review needed";}
 function setStatus(txt,color){
   // The one exception that matters: a green "live" is a claim that this device and the shared copy agree, which is exactly what is still undecided while the dialog is open. [C998]
   if((_awaitingSyncChoice||_syncReviewPending||_reviewUploadInProgress||_workweekSyncPending>0)&&txt==="live"){txt="reviewing";color="#c9891b";}
   else if(txt==="live"&&(_hasLocalSyncWork()||SYNC_ERR||(!_realtimeTransportHealthy()&&Date.now()>=_realtimeGraceUntil))){txt="unsynced";color="#e0a800";}
-  const _errText=[SYNC_ERR,REALTIME_RECEIVE_ERR].filter(Boolean).join(" | ");const _showErr=_errText&&SUPABASE_CLIENT;const _staleKey=SYNC_ERR&&SUPABASE_CLIENT&&!_savedConnectionMatchesCurrentDefault(),_displayTxt=txt==="live"?"connected":txt;el("syncStatus").innerHTML=`<span class="dot" style="background:${color}" ${_showErr?`title="${esc(_errText)}"`:""}></span><span title="Connected means the live feed is active. It does not claim this browser's local memory is identical to live; use Compare to verify equality.">&nbsp;${String(_displayTxt).charAt(0).toUpperCase()+String(_displayTxt).slice(1)}</span>${_showErr?` <span class="pill err" title="${esc(_errText)}${SYNC_ERR?"\n\nClick to dismiss the REST error.":""}" ${SYNC_ERR?`onclick="event.stopPropagation();showUnsyncedHelp();"`:""}>Sync error ⚠</span>`:""}${_staleKey?` <a href="javascript:void(0)" class="small" style="color:#fff;text-decoration:underline" title="This device's saved connection info differs from this deployment's current default — the project key may have been rotated. Reconnecting only updates the connection info itself; no schedule/roster data is ever affected." onclick="event.stopPropagation();reconnectWithLatestDefault();">Reconnect with latest info</a>`:""}`;
+  const _errText=[SYNC_ERR,REALTIME_RECEIVE_ERR].filter(Boolean).join(" | ");const _showErr=_errText&&SUPABASE_CLIENT;const _staleKey=SYNC_ERR&&SUPABASE_CLIENT&&!_savedConnectionMatchesCurrentDefault(),_displayTxt=_capStatusLabel(txt);el("syncStatus").innerHTML=`<span class="dot" style="background:${color}" ${_showErr?`title="${esc(_errText)}"`:""}></span><span title="${esc(txt)}. Connected means the live feed is active. It does not claim this browser's local memory is identical to live; use Compare to verify equality.">&nbsp;${String(_displayTxt).charAt(0).toUpperCase()+String(_displayTxt).slice(1)}</span>${_showErr?` <span class="pill err" title="${esc(_errText)}${SYNC_ERR?"\n\nClick to dismiss the REST error.":""}" ${SYNC_ERR?`onclick="event.stopPropagation();showUnsyncedHelp();"`:""}>Sync error ⚠</span>`:""}${_staleKey?` <a href="javascript:void(0)" class="small" style="color:#fff;text-decoration:underline" title="This device's saved connection info differs from this deployment's current default — the project key may have been rotated. Reconnecting only updates the connection info itself; no schedule/roster data is ever affected." onclick="event.stopPropagation();reconnectWithLatestDefault();">\u21bb</a>`:""}`;
   requestAnimationFrame(_syncTagRowAlign); // the error pill/"Reconnect" link above are optional content that changes .tag's own width -- see .tag.wrappedRow's own comment
   // Mirrors this SAME color onto the compact app-mode-only status dot (see that element's own comment) — this is the ONE place sync color/text is ever actually decided in this whole app, so… [C999]
   const _appDot=el("appModeStatusDot");if(_appDot)_appDot.style.background=color;
@@ -15086,7 +15111,24 @@ function setStatus(txt,color){
 // _statusFlickerTimer + the grace window in both functions below "when I go live it keeps flickering between live and unsynced". [C1000]
 let _statusFlickerTimer=null,_realtimeErrorUiTimer=null,_realtimeGraceUntil=0;
 function _syncOperationLabel(where){return String(where||"Sync operation").replace(/&/g,"and").replace(/^./,c=>c.toUpperCase());}
+function _reconcileLiveLocks(why){try{
+  if(!SUPABASE_CLIENT)return 0;const list=_livePinSessionList();let n=0;
+  n=_removeLogins(l=>l.livePin===true&&!list.some(r=>_sessionMatchesLogin(r,l))).length;
+  DEPT_KEYS.forEach(d=>{const u=EDITMEM[d];if(u&&u!==true&&u.livePin===true&&!u._lk&&!list.some(r=>_sessionCovers(r,d))){_revokeEditForDept(d);n++;}});
+  if(n)_afterLiveLockLoss(why||"expired");return n;}catch(e){return 0;}}
+function _afterLiveLockLoss(why){try{_saveEditSession();}catch(e){}try{_pruneLivePinSessions();}catch(e){}try{updateAuth();syncNav();render();}catch(e){}try{flashNote("Live session "+why+". Edit access was removed; changes not yet uploaded stay on this device. Log in again to upload.");}catch(e){}}
+let _verifyLocksBusy=false;
+async function _verifyLiveLocks(){
+  if(_verifyLocksBusy||!SUPABASE_CLIENT)return;
+  if(!DEPT_KEYS.some(d=>EDITMEM[d]&&EDITMEM[d]!==true&&EDITMEM[d].livePin===true))return;
+  _verifyLocksBusy=true;try{await _refreshLivePermissions();const P=_livePermissions||{};if(!P.loaded||P.fallback||P.error)return;let n=0;
+    n=_removeLogins(l=>l.livePin===true&&(l.dept?!P.schedule.has(l.dept):!DEPT_KEYS.some(d=>P.schedule.has(d)))).length;
+    DEPT_KEYS.forEach(d=>{const u=EDITMEM[d];if(u&&u!==true&&u.livePin===true&&!u._lk&&!P.schedule.has(d)){_revokeEditForDept(d);n++;}});
+    if(n)_afterLiveLockLoss("was revoked");}finally{_verifyLocksBusy=false;}
+}
+setInterval(()=>{_reconcileLiveLocks("expired");},10000);setInterval(()=>{_verifyLiveLocks().catch(()=>{});},30000);
 function reportSyncError(where,error){
+  try{if(/row-level security|42501|JWT|401|403/i.test(String(error&&(error.message||error.code||error.status)||"")))setTimeout(()=>{_verifyLiveLocks().catch(()=>{});},0);}catch(e){}
   if(error&&error.deferred)return;
   const _where=_syncOperationLabel(where),_detail=(error&&error.message?error.message:String(error));
   SYNC_ERR=_where+": "+_detail+" Keep this tab open and use Retry sync. If the error repeats, export a JSON backup before reconnecting or discarding anything.";console.error("[sync failed]",where,error);_syncDiag("error",_where,0,"error",error);
@@ -16806,7 +16848,7 @@ function _noUploadAccessMessage(scope,note){
 function _reviewAccessLabel(scope){const s=[...scope.schedule].map(deptLabel),t=[...scope.settings].map(deptLabel),parts=[];if(s.length)parts.push("schedule: "+s.join(", "));if(t.length)parts.push("roster/settings: "+t.join(", "));if(scope.allowAppWide)parts.push("app-wide settings");return parts.join("; ")||"no live write access";}
 function _filterReviewByAccess(changes,conflicts,scope,leaves){const cf=new Set(conflicts||[]),keep=[],drop=[],labels=new Set(),eligibleCfg=[],cnt={},dkeys=new Set();(changes||[]).forEach(line=>{if(_reviewLineAllowed(line,scope,leaves)){keep.push(line);const S=_reviewSectionForLine(line);if(S&&_isCfgSecKey(S.k)&&S.k!=="liveOnly")eligibleCfg.push(line);}else{drop.push(line);const ds=_diffLineDepts(line,leaves);if(ds.length)ds.forEach(d=>{const L=deptLabel(d);labels.add(L);cnt[L]=(cnt[L]||0)+1;dkeys.add(d);});else{const L=_categorizeConflictLine(line);labels.add(L);cnt[L]=(cnt[L]||0)+1;}}});scope.excludedCount=drop.length;scope.excludedLabels=[...labels];scope.excludedCounts=cnt;scope.excludedDepts=[...dkeys];scope.localOnlyConfig=drop.some(line=>{const S=_reviewSectionForLine(line);return S&&_isCfgSecKey(S.k)&&S.k!=="liveOnly";});scope.eligibleCfgCount=eligibleCfg.length;return{changes:keep,conflicts:keep.filter(x=>cf.has(x)),excluded:drop};}
 function _demandPropertyOfKey(k){return String(k||"").indexOf(DEMAND_DB_PREFIX)===0?"DBPROP":"DTPROP";}
-function _markUneditableReviewWork(local,live,scope,cfgDiff){DEPT_KEYS.filter(d=>!scope.schedule.has(d)).forEach(d=>{const a=(local.assign||{})[d]||{},b=(live.assign||{})[d]||{};new Set([...Object.keys(a),...Object.keys(b)]).forEach(w=>{const aw=a[w]||{},bw=b[w]||{};new Set([...Object.keys(aw),...Object.keys(bw)]).forEach(n=>{if(!_sameValue(_normalizedAssignRow(aw[n]),_normalizedAssignRow(bw[n])))_markAssignDirty(d,w,n);});});const ac=(local.checkins||{})[d]||{},bc=(live.checkins||{})[d]||{};new Set([...Object.keys(ac),...Object.keys(bc)]).forEach(w=>{const aw=ac[w]||{},bw=bc[w]||{};new Set([...Object.keys(aw),...Object.keys(bw)]).forEach(n=>{if(!_sameValue(_normalizedAssignRow(aw[n]),_normalizedAssignRow(bw[n])))_markCheckinDirty(d,w,n);});});});new Set([...Object.keys(local.demand||{}),...Object.keys(live.demand||{})]).forEach(k=>{if(!scope.demand.has(_demandPropertyOfKey(k))&&!_sameValue(_nullIfEmpty((local.demand||{})[k]),_nullIfEmpty((live.demand||{})[k])))_markDemandDirty(k);});new Set([...Object.keys(local.leaveRequests||{}),...Object.keys(live.leaveRequests||{})]).forEach(id=>{const r=(local.leaveRequests||{})[id]||(live.leaveRequests||{})[id],d=deptKeyFromAny(r&&r.dept);if(!scope.schedule.has(d)&&!_sameValue((local.leaveRequests||{})[id],(live.leaveRequests||{})[id]))_protectLeaveId(id);});if(scope.localOnlyConfig&&cfgDiff&&cfgDiff.changes&&cfgDiff.changes.length)_markConfigDirty();}
+function _markUneditableReviewWork(local,live,scope,cfgDiff){DEPT_KEYS.filter(d=>!scope.schedule.has(d)&&!(scope._idle&&scope._idle.has(d))).forEach(d=>{const a=(local.assign||{})[d]||{},b=(live.assign||{})[d]||{};new Set([...Object.keys(a),...Object.keys(b)]).forEach(w=>{const aw=a[w]||{},bw=b[w]||{};new Set([...Object.keys(aw),...Object.keys(bw)]).forEach(n=>{if(!_sameValue(_normalizedAssignRow(aw[n]),_normalizedAssignRow(bw[n])))_markAssignDirty(d,w,n);});});const ac=(local.checkins||{})[d]||{},bc=(live.checkins||{})[d]||{};new Set([...Object.keys(ac),...Object.keys(bc)]).forEach(w=>{const aw=ac[w]||{},bw=bc[w]||{};new Set([...Object.keys(aw),...Object.keys(bw)]).forEach(n=>{if(!_sameValue(_normalizedAssignRow(aw[n]),_normalizedAssignRow(bw[n])))_markCheckinDirty(d,w,n);});});});new Set([...Object.keys(local.demand||{}),...Object.keys(live.demand||{})]).forEach(k=>{if(!scope.demand.has(_demandPropertyOfKey(k))&&!_sameValue(_nullIfEmpty((local.demand||{})[k]),_nullIfEmpty((live.demand||{})[k])))_markDemandDirty(k);});new Set([...Object.keys(local.leaveRequests||{}),...Object.keys(live.leaveRequests||{})]).forEach(id=>{const r=(local.leaveRequests||{})[id]||(live.leaveRequests||{})[id],d=deptKeyFromAny(r&&r.dept);if(!scope.schedule.has(d)&&!_sameValue((local.leaveRequests||{})[id],(live.leaveRequests||{})[id]))_protectLeaveId(id);});if(scope.localOnlyConfig&&cfgDiff&&cfgDiff.changes&&cfgDiff.changes.length)_markConfigDirty();}
 function _replaceDemandScope(target,source,properties){Object.keys(target||{}).forEach(k=>{if(properties.has(_demandPropertyOfKey(k)))delete target[k];});Object.keys(source||{}).forEach(k=>{if(properties.has(_demandPropertyOfKey(k)))target[k]=JSON.parse(JSON.stringify(source[k]));});}
 function _replaceLeaveScope(target,source,schedule){new Set([...Object.keys(target||{}),...Object.keys(source||{})]).forEach(id=>{const r=(target||{})[id]||(source||{})[id],d=deptKeyFromAny(r&&r.dept);if(!schedule.has(d))return;if(Object.prototype.hasOwnProperty.call(source||{},id))target[id]=JSON.parse(JSON.stringify(source[id]));else delete target[id];});}
 function _clearDirtyWithinReviewScope(scope,local,live,sections){sections=new Set(sections||[]);if(sections.has("schedule")){_clearProtectedAssignKeys(Object.keys(_dirtyAssignRows).filter(k=>{const p=_parseAssignRowKey(k);return p&&scope.schedule.has(p.dept);}));Object.keys(_dirtyCheckinRows).forEach(k=>{const p=_parseAssignRowKey(k);if(p&&scope.schedule.has(p.dept))_clearDirtyCheckinRow(p.dept,p.wk,p.name);});}if(sections.has("demand"))Object.keys(_dirtyDemandWeeks).filter(k=>scope.demand.has(_demandPropertyOfKey(k))).forEach(_clearDirtyDemandWeek);if(sections.has("leave"))Object.keys(_dirtyLeaveIds).forEach(id=>{const r=(local.leaveRequests||{})[id]||(live.leaveRequests||{})[id],d=deptKeyFromAny(r&&r.dept);if(scope.schedule.has(d))_clearDirtyLeaveId(id);});if(!scope.localOnlyConfig&&[...sections].some(k=>_isCfgSecKey(k)||k==="roster"))_clearDirtyConfig();}
@@ -17035,7 +17077,7 @@ function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,
       </div>
       <div id="ucMain" class="mrow" style="justify-content:flex-end;margin-top:12px;gap:6px">
         <button data-c="cancel" title="Nothing is uploaded. The connection is dropped and this device stays in local mode with the changes above.">Cancel</button>
-        ${(accessScope&&accessScope.excludedCount&&accessScope.canLogin)?'<button id="ucLogin" title="Enter a PIN for the departments whose changes are held back, then review again.">Log in\u2026</button>':''}<button id="ucDiscard" style="color:#b30000;border-color:#e0a8a8" title="Nothing is uploaded. This device connects, takes the live copy, and the local changes listed above are dropped.">Discard local</button>
+        ${(accessScope&&accessScope.excludedCount&&accessScope.canHold)?'<button id="ucHold" title="Connect and keep the held changes on this device without uploading them. Nothing is discarded.">Connect without uploading</button>':''}${(accessScope&&accessScope.excludedCount&&accessScope.canLogin)?'<button id="ucLogin" title="Enter a PIN for the departments whose changes are held back, then review again.">Log in\u2026</button>':''}<button id="ucDiscard" style="color:#b30000;border-color:#e0a8a8" title="Nothing is uploaded. This device connects, takes the live copy, and the local changes listed above are dropped.">Discard local</button>
         <button class="brand" id="ucGo" disabled title="Sends the ticked sections, replacing the live version of each item listed in them. In unticked sections, live values replace the local ones.">Upload selected</button>
       </div>
       <div id="ucConfirm" style="display:none;margin-top:4px">
@@ -17131,7 +17173,7 @@ function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,
       msg+=_infoNote;
       askConfirm("Confirm upload selection",msg,"Upload",send,goBtn,true);
     };
-    const _lg=bg.querySelector("#ucLogin");if(_lg)_lg.onclick=()=>{_reviewLoginRequest={depts:(accessScope.excludedDepts||[]).slice()};done("cancel");};const discardBtn=bg.querySelector("#ucDiscard");
+    const _lg=bg.querySelector("#ucLogin");if(_lg)_lg.onclick=()=>{_reviewLoginRequest={depts:(accessScope.excludedDepts||[]).slice()};done(accessScope.canHold?"hold":"cancel");};const _hb=bg.querySelector("#ucHold");if(_hb)_hb.onclick=()=>done("hold");const discardBtn=bg.querySelector("#ucDiscard");
     discardBtn.onclick=()=>{
       const n=SECS.reduce((a,S)=>a+S.items.length,0);
       askConfirm("Discard local changes?",n?nfmt(n)+" "+(n===1?"change":"changes")+" will be discarded without being uploaded to the live version.":"This device takes the live version. Nothing is uploaded.","Discard",()=>{_downloadDiscardedLocalBackup();done("live");},discardBtn);
@@ -17272,6 +17314,15 @@ async function _maybeUploadOnConnect(fromOnlineEvent,review,opt){
   const _cfgDiff=analyzeCfgChanges(_cfgDeptsLocal,_cfgDeptsLiveForDiff);
   changes.push(..._cfgDiff.changes);conflicts.push(..._cfgDiff.conflicts);
   const _access=_reviewAccessScope(),_reviewLeaves=[...Object.values(localSnapshot.leaveRequests||{}),...Object.values(liveSnapshot.leaveRequests||{})];
+  if(_granularDirty){/* departments this tab cannot write to AND the user never edited: their differences from live are not work to hold (the pull adopts live there) */
+    const _busy=new Set();
+    Object.keys(_dirtyAssignRows).concat(Object.keys(_dirtyCheckinRows)).forEach(k=>{const p=_parseAssignRowKey(k);if(p)_busy.add(p.dept);});
+    Object.keys(_dirtyLeaveIds).forEach(id=>{const r=(LEAVE_REQUESTS||{})[id]||((localSnapshot.leaveRequests||{})[id]);_busy.add(deptKeyFromAny(r&&r.dept));});
+    const _idle=new Set(DEPT_KEYS.filter(d=>!_access.schedule.has(d)&&!_busy.has(d)));_access._idle=_idle;
+    const _demBusy=Object.keys(_dirtyDemandWeeks).length>0;
+    changes=changes.filter(line=>{const S=_reviewSectionForLine(line);if(!S)return true;if(S.k==="demand")return true;const ds=_diffLineDepts(line,_reviewLeaves);if(!ds.length||!ds.every(d=>_idle.has(d)))return true;if(S.k==="schedule"||S.k==="leave")return false;if(_isCfgSecKey(S.k)&&!_dirtyConfig)return false;return true;});
+    conflicts=conflicts.filter(x=>changes.indexOf(x)>=0);
+  }
   const _af=_filterReviewByAccess(changes,conflicts,_access,_reviewLeaves);changes=_af.changes;conflicts=_af.conflicts;
   _markUneditableReviewWork(localSnapshot,liveSnapshot,_access,_cfgDiff);
   const _accessNote=(_access.excludedCount?("Held back on this device: "+_heldSummary(_access)+". "):"")+"Upload access: "+_reviewAccessLabel(_access)+".";
@@ -17294,7 +17345,7 @@ async function _maybeUploadOnConnect(fromOnlineEvent,review,opt){
   if(!_nUpload&&_access.excludedCount){
     _connectUiPhase=null;setPending(true);_applySyncUiState();try{syncNav();}catch(e){}render();
     _awaitingSyncChoice=false;_syncReviewPending=false;
-    try{if(opt&&opt.quietNoAccess){flashNote("Held on this device: "+_heldSummary(_access)+". Log in for those departments to upload.");}else{const _c=await uiDialog(_noUploadAccessMessage(_access,_accessNote),["Log in\u2026","Recheck access","Close"],false,null,"Close","Log in\u2026");if(_c==="Recheck access")setTimeout(()=>{try{reviewAndUpload();}catch(e){}},50);else if(_c==="Log in\u2026")setTimeout(()=>{try{_reviewLogin(_access.excludedDepts||[]);}catch(e){}},50);}}catch(e){}
+    try{if(opt&&opt.quietNoAccess){flashNote("Held on this device: "+_heldSummary(_access)+". Log in for those departments to upload.");}else{const _c=await uiDialog(_noUploadAccessMessage(_access,_accessNote),_stay?["Log in\u2026","Recheck access","Close"]:["Log in\u2026","Recheck access","Connect without uploading","Cancel connect"],false,null,_stay?"Close":"Cancel connect","Log in\u2026");if(_c==="Cancel connect"||_c===null||_c===undefined){if(!_stay&&SUPABASE_CLIENT)disconnect();return {localOnly:true,cancelled:true};}if(_c==="Recheck access")setTimeout(()=>{try{reviewAndUpload();}catch(e){}},50);else if(_c==="Log in\u2026")setTimeout(()=>{try{_reviewLogin(_access.excludedDepts||[]);}catch(e){}},50);}}catch(e){}
     return {localOnly:true,accessScope:_serialReviewScope(_access)};
   }
   if(!_nUpload&&!_cfgChanged){
@@ -17327,7 +17378,7 @@ async function _maybeUploadOnConnect(fromOnlineEvent,review,opt){
     // Compared against what was actually pulled (_lastPulledAppConfig), not against CFG, which at this point may
     // already hold this device's own re-seeded roster; comparing the suspect roster with itself would find nothing.
     const _safety=rosterUploadSafety(_lastPulledAppConfig,_access.settings);_connectUiPhase=null;_applySyncUiState();try{syncNav();}catch(e){}
-    _access.canLogin=!!_stay;try{choice=_autoLive?"live":await showUploadChoiceDialog(changes,conflicts,_cfgChanged,_isFirstAppWideSync,_safety,_noPending,_pendingAtReviewStart,_accessNote,_access); }
+    _access.canLogin=true;_access.canHold=!_stay;try{choice=_autoLive?"live":await showUploadChoiceDialog(changes,conflicts,_cfgChanged,_isFirstAppWideSync,_safety,_noPending,_pendingAtReviewStart,_accessNote,_access); }
     finally{ _awaitingSyncChoice=false;_syncReviewPending=false; }
   // The choice is "cancel", "live", or {c:"upload",sections,dropped,deliberate} from the sectioned dialog.
   if(choice==="keep"){/* this device's differing values become its own changes, then the full review (with Upload) runs */
@@ -17385,13 +17436,14 @@ async function _maybeUploadOnConnect(fromOnlineEvent,review,opt){
   }
   else { // Cancel / dismissed — do NOT go live; keep local data and tear the connection back down
     // Bug: disconnect() must run FIRST, before the save() calls below, not after. [C1079]
-    if(_stay)_syncReviewPending=true;else if(SUPABASE_CLIENT)disconnect();
+    const _keepConn=_stay||choice==="hold";if(_stay)_syncReviewPending=true;else if(!_keepConn&&SUPABASE_CLIENT)disconnect();
     ASSIGN=JSON.parse(JSON.stringify(localSnapshot.assign));DEMAND=JSON.parse(JSON.stringify(localSnapshot.demand));LEAVE_REQUESTS=JSON.parse(JSON.stringify(localSnapshot.leaveRequests));CHECKINS=JSON.parse(JSON.stringify(localSnapshot.checkins));_restoreCfgDepartments(_cfgDeptsLocal);SHARED_APP_CFG_KEYS.forEach(k=>{CFG[k]=JSON.parse(JSON.stringify(_cfgDeptsLocal.appWide[k]));});
     // Same "not a real user edit" fix as the "live" branch just above — restoring the local snapshot on Cancel is
     // the sync reconciliation's own action, not a trackable undo step.
     const _prevSyncApplying2=_syncApplying;_syncApplying=true;
     try{save("hotel_assign",ASSIGN);save("hotel_demand",DEMAND);save("hotel_leaverequests",LEAVE_REQUESTS);save("hotel_checkins",CHECKINS);save("hotel_cfg",CFG);}finally{_syncApplying=_prevSyncApplying2;}rebuildWeekStart();try{_refreshUndoBaselineAfterRemote();}catch(eU){}
-    if(_stay){_syncReviewPending=false;setPending(_pendingAtReviewStart||_blockedDbWrites>_blockedWritesAtStart||_hasDurablePendingWork());_applySyncUiState();try{syncNav();}catch(e){}}
+    if(_stay&&choice!=="hold")_setV23ReviewRequired(true); /* Cancel must not be followed by an automatic upload: keep the edits local until the user reviews again */
+    if(_keepConn){_syncReviewPending=false;setPending(_pendingAtReviewStart||_blockedDbWrites>_blockedWritesAtStart||_hasDurablePendingWork());_applySyncUiState();try{syncNav();}catch(e){}}
   }
 }
 // The function behind the always-visible header "Connect…" link (see that element's own comment for the full reasoning — closing the genuine gap where a brand-new device with Settings hidden… [C1080]
@@ -17467,7 +17519,8 @@ async function _connectOnce(){
     // From here until the review is answered (or, for a device with nothing of its own to protect, until the first
     // pull is done) nothing may be written to the shared copy. See _guardDbWrites().
     _syncReviewPending=true;
-    const _compat=await _readProjectState(SUPABASE_CLIENT);if(!_compat.ok&&_compat.error&&_compat.error.code==="MIN_CLIENT_VERSION")throw new Error(_compat.error.message);await _refreshLivePermissions();
+    const _compat=await _readProjectState(SUPABASE_CLIENT);
+    try{if(_compat.ok&&_compat.initialized&&!_SYNC_DATA_PRESENT_AT_LOAD&&!_everPulledBefore()&&!_hasUnconfirmedLocalRevision()&&!UNDO_STACK.length&&!(AUDIT||[]).some(a=>a&&a.action!=="roster-migration")){_clearProtectedAssignKeys(Object.keys(_dirtyAssignRows||{}));_clearAllDirtyDemandWeeks();_clearAllDirtyLeaveIds();_clearAllDirtyCheckinRows();_clearDirtyConfig();setPending(false);window._freshAdopted=true;}}catch(eF){console.warn("fresh-device adopt skipped",eF);}if(!_compat.ok&&_compat.error&&_compat.error.code==="MIN_CLIENT_VERSION")throw new Error(_compat.error.message);await _refreshLivePermissions();
     // A structurally incomplete shared department row is reviewed before pullAll() can replace this device's complete local roster. [C1085]
     if(_remoteConfigRepairDepartments.length){
       if(!_dirtyConfig)_markConfigDirty(_remoteConfigRepairBase||_cfgServerView({}));
@@ -17480,7 +17533,7 @@ async function _connectOnce(){
     save("hotel_supa",{url,key,origin:(location.origin||"file://")+(location.pathname||"")});
     try{save("hotel_supa_optout",false);}catch(e){} // an explicit Connect clears any earlier "stay local" choice
     // Bug: this used to fire-and-forget maybeUploadOnConnect() (no await) and then IMMEDIATELY set status to "live" and render() — so the UI showed "live" instantly, before the async confirm… [C1088]
-    await maybeUploadOnConnect(false,true);if(SUPABASE_CLIENT)await pullAll(false,true);
+    if(!window._freshAdopted)await maybeUploadOnConnect(false,true);window._freshAdopted=false;if(SUPABASE_CLIENT)await pullAll(false,true);
     _syncReviewPending=false;
     await _reviewEmptyLiveConfigIfNeeded();
     // The tab is authorized and the realtime channels are opened only after the review has been answered. [C1089]
@@ -17960,19 +18013,62 @@ async function _sendPatch(kind,p,patch,precondition,prefetched){
   }
   return{ok:false,error:lastErr||{message:"merge not confirmed"}};
 }
+function _leafAt(o,path){let c=o;for(const k of path){if(c==null||typeof c!=="object")return undefined;c=c[k];}return c;}
+function _collectLeaves(patch,path,fn){Object.keys(patch||{}).forEach(k=>{const v=patch[k];if(_isPlainObj(v)&&Object.keys(v).length)_collectLeaves(v,path.concat(k),fn);else fn(path.concat(k));});}
+/* The part of `patch` whose leaves live no longer holds what this device last saw (`expected`). */
+function _conflictLeaves(current,expected,patch){current=current||{};expected=expected||{};const out={};
+  Object.keys(patch||{}).forEach(k=>{const v=patch[k];
+    if(_isPlainObj(v)){const c=_conflictLeaves(_isPlainObj(current[k])?current[k]:{},_isPlainObj(expected[k])?expected[k]:{},v);if(Object.keys(c).length)out[k]=c;}
+    else if(_stableStringify(current[k]===undefined?null:current[k])!==_stableStringify(expected[k]===undefined?null:expected[k]))out[k]=v;});
+  return out;}
+var _conflicts=[],_conflictTimer=null,_conflictOpen=false;
+function _recordConflict(kind,p,mine,live,bad){
+  _conflicts.push({kind,p,mine,live,bad});
+  try{logChange("conflict","Kept the live value: "+_conflictLabel({kind,p,mine,live}));}catch(e){}
+  clearTimeout(_conflictTimer);_conflictTimer=setTimeout(_showConflicts,600);
+}
+function _conflictLabel(c){const who=c.kind==="demand"?"demand "+c.p[0]:(c.p[2]||"")+" · "+deptLabel(c.p[0])+" · "+c.p[1];const ks=Object.keys(c.mine).slice(0,2).map(k=>k+": live "+JSON.stringify(c.live[k]===undefined?null:c.live[k])+" / yours "+JSON.stringify(c.mine[k]===undefined?null:c.mine[k])).join("; ");return who+" ("+ks+(Object.keys(c.mine).length>2?" …":"")+")";}
+async function _showConflicts(){
+  if(_conflictOpen||!_conflicts.length)return;_conflictOpen=true;
+  try{
+    const list=_conflicts.splice(0);
+    const lines=list.slice(0,5).map(_conflictLabel);
+    const pick=await uiDialog(list.length+" change"+(list.length>1?"s were":" was")+" not sent: someone else changed the same cell first. Their value was kept here.\n\n"+lines.join("\n")+(list.length>5?"\n…and "+(list.length-5)+" more":""),["Keep live","Use mine"]);
+    if(pick==="Use mine"){
+      for(const c of list){
+        try{const cur=_normRow(_kindGet(c.kind,c.p));const m=_mergePatch(cur,c.bad);_kindSet(c.kind,c.p,_normRow(m));_saveSoon(c.kind);
+          await _queueRowWrite(c.kind,c.p,{force:true});logChange("conflict","Used my value: "+_conflictLabel(c));}catch(e){}
+      }
+      try{_renderRemote();render();}catch(e){}
+    }
+  }finally{_conflictOpen=false;if(_conflicts.length)setTimeout(_showConflicts,300);}
+}
 function _queueRowWrite(kind,p,opts){
   opts=opts||{};const key=_kindKey(kind,p),qkey=kind+"|"+key,client=SUPABASE_CLIENT;
   const previous=_rowWriteQueues.get(qkey)||Promise.resolve();
   const task=previous.catch(()=>{}).then(async()=>{
     try{
       if(client!==SUPABASE_CLIENT)return{ok:false,error:{message:"disconnected"},key:qkey};
-      const desired=_normRow(_kindGet(kind,p));
-      let base;
+      let desired=_normRow(_kindGet(kind,p));
+      let base,pf=opts.prefetched;
       if(opts.replace){const f=await _readRow(kind,p);if(!f.ok)return{ok:false,error:f.error,key:qkey};base=_normRow(f.days);}
       else base=_SB[kind][key]||{};
-      const patch=_jdiff(base,desired);
+      let patch=_jdiff(base,desired);
       if(!Object.keys(patch).length){_settleRow(kind,p);return{ok:true,noop:true,payload:desired,key:qkey};}
-      const res=await _sendPatch(kind,p,patch,opts.precondition,opts.prefetched);
+      /* Same-cell conflicts are no longer last-write-wins: a changed value is only sent if live still holds what this device last saw. A cell someone else changed first keeps their value here and is offered back on demand (one consolidated prompt). */
+      if(!opts.replace&&opts.precondition===undefined&&!opts.force&&!pf){
+        const f=await _readRow(kind,p);if(!f.ok)return{ok:false,error:f.error,payload:desired,key:qkey};
+        const server=_normRow(f.days||{}),bad=_conflictLeaves(server,base,patch);
+        if(Object.keys(bad).length){
+          const mine={},live={};_collectLeaves(bad,[],(path)=>{mine[path.join(".")]=_leafAt(patch,path);live[path.join(".")]=_leafAt(server,path);});
+          _kindSet(kind,p,_restorePatchLeavesFromServer(desired,bad,server));_ingest(kind,p,server,false);_saveSoon(kind);try{_renderRemote();}catch(e){}
+          _recordConflict(kind,p,mine,live,bad);
+          desired=_normRow(_kindGet(kind,p));base=_SB[kind][key]||{};patch=_jdiff(base,desired);
+          if(!Object.keys(patch).length){_settleRow(kind,p);return{ok:true,noop:true,conflict:true,payload:desired,key:qkey};}
+        }
+        pf=f;
+      }
+      const res=await _sendPatch(kind,p,patch,opts.precondition,pf);
       if(!res.ok&&res.conflict&&opts.precondition!==undefined&&res.row!==undefined){
         const server=_normRow(res.row||{}),safe=_restorePatchLeavesFromServer(desired,patch,server);
         _kindSet(kind,p,safe);_ingest(kind,p,server,false);_saveSoon(kind);try{_renderRemote();}catch(e){}
@@ -18204,20 +18300,28 @@ function _onePinPerTab(){try{return localStorage.getItem(ONE_PIN_KEY)==="1";}cat
 function setOnePinPerTab(on){
   try{localStorage.setItem(ONE_PIN_KEY,on?"1":"0");}catch(e){}
   if(on){/* back to one PIN: keep only the newest live session, lock the departments it does not cover, and re-bind the live connection to it */
-    try{const l=_livePinSessionList();if(l.length>1){sessionStorage.setItem(LIVE_PIN_SESSION_KEY,JSON.stringify(l.slice(0,1)));_reconcileEditWithLiveSession();if(SUPABASE_CLIENT)_rebindLiveClientForPin();}}catch(e){}}
+    try{const l=_livePinSessionList();if(l.length>1){_revokeLivePinTokens(l.slice(1));sessionStorage.setItem(LIVE_PIN_SESSION_KEY,JSON.stringify(l.slice(0,1)));_reconcileEditWithLiveSession();if(SUPABASE_CLIENT)_rebindLiveClientForPin();}}catch(e){}}
   try{renderSettings();}catch(e){}
 }
 function _sessionCovers(rec,d){return !!rec&&(!rec.dept||rec.dept===d);}
+function _sessionMatchesLogin(r,l){return !!r&&!!l&&((r.dept||"")===(l.dept||""))&&(l.dept||!r.displayName||r.displayName===l.name);}
 function _sessionsCover(list,d){return (list||[]).some(r=>_sessionCovers(r,d));}
 function _sessionLabel(rec){return rec&&rec.dept?((CFG[rec.dept]&&CFG[rec.dept].label)||rec.dept):"shared manager";}
 var _reviewLoginRequest=null;
 /* Locking removes the stored live PIN sessions that no longer back an unlocked department, so a lock really ends live write access from this tab. A shared-manager session stays only while at least one department it covers is still unlocked. [C-lock] */
+/* Ends a live PIN session on the server too (SQL function hotel_revoke_pin_session in the Readme), so a copied token stops working. Best effort: sent with plain fetch, never through the review write guard. [C-revoke] */
+function _revokeLivePinTokens(recs){
+  try{
+    const saved=load("hotel_supa",null),url=saved&&saved.url,key=saved&&saved.key;if(!url||!key)return;
+    (recs||[]).forEach(r=>{if(!r||!r.token)return;try{fetch(url.replace(/\/+$/,"")+"/rest/v1/rpc/hotel_revoke_pin_session",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_token:r.token}),keepalive:true}).catch(()=>{});}catch(e){}});
+  }catch(e){}
+}
 function _pruneLivePinSessions(){
   try{
     const list=_livePinSessionList();if(!list.length)return 0;
-    const open=DEPT_KEYS.filter(d=>EDITMEM[d]&&EDITMEM[d].livePin===true);
-    const keep=list.filter(r=>open.some(d=>_sessionCovers(r,d)));
+    const keep=list.filter(r=>LOGINS.some(l=>l.livePin===true&&_sessionMatchesLogin(r,l))||(!LOGINS.length&&DEPT_KEYS.some(d=>EDITMEM[d]&&EDITMEM[d].livePin===true&&_sessionCovers(r,d)&&(r.dept||(!EDITMEM[d].dept&&EDITMEM[d].name===r.displayName)))));
     if(keep.length===list.length)return 0;
+    _revokeLivePinTokens(list.filter(r=>keep.indexOf(r)<0));
     if(keep.length)sessionStorage.setItem(LIVE_PIN_SESSION_KEY,JSON.stringify(keep));else sessionStorage.removeItem(LIVE_PIN_SESSION_KEY);
     try{_setLiveClientRequestHeaders(SUPABASE_CLIENT);}catch(e){}
     try{_refreshLivePermissions().then(()=>{try{_applySyncUiState();syncNav();}catch(e){}});}catch(e){}
@@ -18229,7 +18333,7 @@ function _lockedPrune(){const n=_pruneLivePinSessions();if(n){try{flashNote("Loc
 async function _reviewLogin(depts){
   if(_pinBusy())return;
   const names=(depts||[]).map(deptLabel).join(", ");
-  const pin=await uiPrompt("Enter the PIN for "+(names||"the departments with waiting changes")+" to upload the changes held on this device:","");
+  const pin=await uiPrompt(_hasLocalSyncWork()?"Enter the PIN for "+(names||"the departments with waiting changes")+" to upload the changes held on this device:":"Enter your PIN to log in to the live copy for "+(names||"this department")+":","");
   if(pin===null||pin==="Cancel"||!String(pin).trim())return;
   const u=await _resolvePinUser(String(pin).trim(),null);
   if(!u){uiAlert("PIN not recognized.");return;}
@@ -18239,7 +18343,7 @@ async function _reviewLogin(depts){
   if(!u.livePin&&SUPABASE_CLIENT){try{await reviewAndUpload();}catch(e){}}
 }
 function _isoDateOk(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||""));if(!m)return false;const y=+m[1],mo=+m[2],d=+m[3];if(mo<1||mo>12||d<1)return false;return d<=new Date(Date.UTC(y,mo,0)).getUTCDate();}
-function _revokeEditForDept(d){try{delete EDITMEM[d];if(EDIT&&EDIT_DEPT===d){EDIT=false;EDIT_DEPT=null;CURRENT_USER=null;}}catch(e){}}
+function _revokeEditForDept(d){try{_removeLogins(l=>l.livePin===true&&_loginCovers(l,d));const c=EDITMEM[d];if(c&&c!==true&&c.livePin===true&&!_bestLoginFor(d))delete EDITMEM[d];if(EDIT&&EDIT_DEPT===d&&!EDITMEM[d]){EDIT=false;EDIT_DEPT=null;CURRENT_USER=null;}}catch(e){}}
 function _applyOnePinPerTab(prev,next){
   if(!_onePinPerTab()||!prev||!next)return [];
   const lost=DEPT_KEYS.filter(d=>_sessionCovers(prev,d)&&!_sessionCovers(next,d));
@@ -18345,6 +18449,7 @@ function _startSyncWatchdogs(){
     if(_reconcileScopeSince&&now-_reconcileScopeSince>=1500){_reconcileScopeSince=0;_reconcileWindow("navigate");}
     else if(now-(_lastWindowPullAt||0)>60000)_reconcileWindow("interval");
     if(_hasDurablePendingWork()&&!_flushInFlight&&!_flushTimer)_autoFlushDirty("interval");
+    try{_flushAuditOutbox();}catch(e){}
     try{_applySyncUiState();}catch(e){}
   },1500);
 }
@@ -22381,26 +22486,27 @@ function renderMobileScheduleView(){
 // Clicking the badge locks EVERYTHING, which is right for a badge that reads "View-only" - it is one control with one meaning. [C1458]
 async function lockOneDepartment(){
   if(_pinBusy())return;
-  const open=DEPT_KEYS.filter(d=>EDITMEM[d]);
-  if(open.length<2){await toggleEdit();return;}      // nothing to choose between
-  const labels=open.map(d=>CFG[d].label);
-  const pick=await uiDialog("Lock which department?",["Cancel"].concat(labels).concat(["Lock all"]));
+  if(LOGINS.length<2){await toggleEdit();return;}      // one identity: lock = lock everything
+  const lab=l=>(l.name||"login")+(l.dept?" ("+((CFG[l.dept]&&CFG[l.dept].label)||l.dept)+")":" (shared manager)");
+  const labels=LOGINS.map(lab);
+  const pick=await uiDialog("Lock which login?",["Cancel"].concat(labels).concat(["Lock all"]));
   if(!pick||pick==="Cancel")return;
   if(pick==="Lock all"){await toggleEdit();return;}
-  const d=open[labels.indexOf(pick)];
-  if(!d)return;
-  delete EDITMEM[d];
-  if(EDIT_DEPT===d){EDIT=false;EDIT_DEPT=null;CURRENT_USER=null;}
+  const l=LOGINS[labels.indexOf(pick)];
+  if(!l)return;
+  _removeLogins(x=>x._lk===l._lk);
+  if(CURRENT_USER&&_loginKey(CURRENT_USER)===l._lk)CURRENT_USER=(EDIT_DEPT&&EDITMEM[EDIT_DEPT]!==true&&EDITMEM[EDIT_DEPT])||null;
   try{_saveEditSession();}catch(e){}
   _lockedPrune();updateAuth&&updateAuth();syncNav();render();
-  flashNote(CFG[d].label+" locked. "+(DEPT_KEYS.filter(x=>EDITMEM[x]).length||"No")+" department(s) still unlocked.");
+  const left=LOGINS.map(lab).join(", ");
+  flashNote(lab(l)+" locked. "+(left?"Still logged in: "+left+".":"No logins left."));
 }
 async function toggleEdit(){
   if(_pinBusy())return;
   // Clicking the "View-only" lock button previously only ever cleared EDITMEM[EDIT_DEPT] — the ONE department that happened to be active at that exact moment — leaving any OTHER department's… [C1459]
   if(EDIT||partialEditDepts().length){ EDIT=false; // leaving edit mode: re-lock a past week we had overridden
     const wk=weekKey(WEEK_START); if(weekIsPast()&&(LOCKS[DEPT]||{})[wk]==="override"){LOCKS[DEPT][wk]=true;save("hotel_locks",LOCKS);}
-    CURRENT_USER=null;EDITMEM={};_lockedPrune();updateAuth(); return; }
+    CURRENT_USER=null;EDITMEM={};LOGINS=[];_lockedPrune();updateAuth(); return; }
   await unlockDeptForEdit();
 }
 // Cause: the document-level "ambient click" handler below (which exists so clicking anywhere on a locked schedule area summons a PIN prompt, without needing a dedicated "unlock" button)… [C1460]
@@ -22411,7 +22517,8 @@ async function unlockDeptForEdit(){
   if(SUPA_USER){const ok=supaCanEdit(DEPT);
     if(ok){if(!(await confirmPastWeekEditIfNeeded()))return;CURRENT_USER={name:SUPA_USER.email,role:SUPA_USER.role};EDIT=true;EDIT_DEPT=DEPT;EDITMEM[DEPT]=CURRENT_USER;updateAuth();return;}
   }
-  const pin=await uiPrompt("Enter your PIN to edit:","");
+  if(window._editPinPromptOpen)return; /* rapid taps must not stack several PIN prompts */
+  window._editPinPromptOpen=true;let pin;try{pin=await uiPrompt("Enter your PIN to edit:","");}finally{window._editPinPromptOpen=false;}
   if(pin===null||pin==="Cancel")return;
   // This whole function is `async` and the line just above (`await uiPrompt(...)`) can genuinely sit open for several real seconds while a person types — but EDITMEM[DEPT] was only ever checked… [C1462]
   if(EDITMEM[DEPT]){const mm=EDITMEM[DEPT];if(!(await confirmPastWeekEditIfNeeded()))return;EDIT=true;EDIT_DEPT=DEPT;CURRENT_USER=(mm&&mm!==true)?mm:CURRENT_USER;updateAuth();return;}
@@ -24465,6 +24572,24 @@ as $function$
       where btrim(t) &lt;&gt; ''
     );
 $function$;
+
+-- Ends one live PIN session (called when a department is locked), so a copied token stops working.
+create or replace function public.hotel_revoke_pin_session(p_token text)
+returns boolean
+language plpgsql
+security definer
+set search_path = public, extensions
+as $function$
+declare n int;
+begin
+  delete from public.hotel_pin_sessions
+   where token_hash = encode(extensions.digest(btrim(p_token),'sha256'),'hex');
+  get diagnostics n = row_count;
+  return n = 1;
+end;
+$function$;
+revoke all on function public.hotel_revoke_pin_session(text) from public;
+grant execute on function public.hotel_revoke_pin_session(text) to anon, authenticated;
 
 -- The "primary" session (identity, push subscriptions, is-manager checks) = the first token in the header that is still valid.
 create or replace function public.hotel_pin_session()
@@ -27391,7 +27516,7 @@ const _scheduleAccess={},_settingsAccess={};DEPT_KEYS.forEach(d=>{const cols=DEP
     await _refreshLivePermissions();updateAuth();uiAlert("Signed in as "+email.trim()+"\nRole: "+(r.role||"viewer")+"\nSchedule-edit access: "+_schedAccess+"\nSettings-edit access: "+_setAccess);
   }catch(e){uiAlert("Login error: "+e.message);}
 }
-async function supaLogout(){if(SUPABASE_CLIENT&&SUPABASE_CLIENT.auth)await SUPABASE_CLIENT.auth.signOut();SUPA_USER=null;await _refreshLivePermissions();EDIT=false;EDIT_DEPT=null;CURRENT_USER=null;EDITMEM={};_resetSnapshotUndoHistory();updateAuth();uiAlert("Signed out.");}
+async function supaLogout(){if(SUPABASE_CLIENT&&SUPABASE_CLIENT.auth)await SUPABASE_CLIENT.auth.signOut();SUPA_USER=null;await _refreshLivePermissions();EDIT=false;EDIT_DEPT=null;CURRENT_USER=null;EDITMEM={};LOGINS=[];_resetSnapshotUndoHistory();updateAuth();uiAlert("Signed out.");}
 // DB is a separate property, so it gets its own permission rather than riding on Housekeeping's. [C1596]
 function supaCanEdit(dept){if(!SUPA_USER)return null;if(SUPA_USER.manager)return true;return !!((SUPA_USER.scheduleAccess||{})[dept]);}
 // Mirrors supaCanEdit() above, but reads the DEDICATED can_edit_fo_settings/can_edit_hsk_settings columns (SUPA_USER.fos/.hsks) instead of the schedule-edit ones (.fo/.hsk). [C1597]
@@ -27541,12 +27666,26 @@ let _auditTableMissing=false;
 // rather than leaving somebody to guess from an empty list.
 let _auditBlockedReason="";
 let _auditReadOk=true;/* false while the last read of the shared log was refused or failed */
+/* Entries wait in a durable outbox until the server accepts them, so work done in local mode, or refused once, still reaches the shared log. [C-outbox] */
+const AUDIT_OUTBOX_KEY="hotel_audit_outbox",AUDIT_BACKFILL_KEY="hotel_audit_backfilled_v1";
+let _auditOutbox=load(AUDIT_OUTBOX_KEY,[]);if(!Array.isArray(_auditOutbox))_auditOutbox=[];
+let _auditFlushing=false,_auditRetryAt=0;
+function _auditKey(x){const t=Date.parse(x.ts);return [isNaN(t)?x.ts:t,x.user||x.user_name||"",x.dept||"",x.action||"",x.detail||""].join("\u0000");}
+function _auditOutboxSave(){try{localStorage.setItem(AUDIT_OUTBOX_KEY,JSON.stringify(_auditOutbox.slice(-2000)));}catch(e){}}
 async function pushAuditEntry(entry){
-  if(!SUPABASE_CLIENT||_auditTableMissing||!entry)return;
+  if(!entry)return;
+  _auditOutbox.push({ts:entry.ts,user:entry.user||"",dept:entry.dept||"",action:entry.action||"",detail:entry.detail||""});_auditOutboxSave();
+  return _flushAuditOutbox();
+}
+async function _flushAuditOutbox(){
+  if(!SUPABASE_CLIENT||_auditTableMissing||_auditFlushing||!_auditOutbox.length||Date.now()<_auditRetryAt)return;
+  _auditFlushing=true;
   try{
-    const {error}=await SUPABASE_CLIENT.from(AUDIT_TABLE).insert({
-      ts:entry.ts,user_name:entry.user||"",dept:entry.dept||"",action:entry.action||"",detail:entry.detail||""});
-    if(error){
+    const batch=_auditOutbox.slice(0,200);
+    const {error}=await SUPABASE_CLIENT.from(AUDIT_TABLE).insert(batch.map(entry=>({ts:entry.ts,user_name:entry.user||"",dept:entry.dept||"",action:entry.action||"",detail:entry.detail||""})));
+    if(!error){_auditOutbox=_auditOutbox.slice(batch.length);_auditOutboxSave();_auditBlockedReason="";_auditFlushing=false;if(_auditOutbox.length)return await _flushAuditOutbox();return;}
+    _auditRetryAt=Date.now()+60000;
+    {
       const _m=error.message||"";
       if(/does not exist|schema cache|not find the table/i.test(_m)){
         _auditTableMissing=true;
@@ -27554,12 +27693,12 @@ async function pushAuditEntry(entry){
         console.info("Change log is staying local: this project has no \"audit_log\" table yet. See the Readme for the one-line SQL that turns on the shared log.");
       }else if(/row-level security|violates row-level|permission denied|not authorized/i.test(_m)){
         // Caught by the audit test: a policy rejection is a DIFFERENT failure from a missing table, and it was being retried silently on every single entry forever. [C1603]
-        _auditTableMissing=true;
-        _auditBlockedReason="the audit_log table exists but its policy rejects writes";
-        console.warn("Change log is staying local: "+_m+"\n\nThe audit_log table exists but Row Level Security is rejecting writes. See section 4 of the setup SQL for the read/append policy it needs.");
+        _auditBlockedReason="the audit_log table exists but its policy rejects writes (will retry)";
+        console.warn("Change log entries are waiting on this device: "+_m+"\n\nThe audit_log table exists but Row Level Security is rejecting writes. See section 4 of the setup SQL for the read/append policy it needs.");
       }else _swallow("shared change log push",error);
     }
-  }catch(e){_swallow("shared change log push",e);}
+  }catch(e){_auditRetryAt=Date.now()+60000;_swallow("shared change log push",e);}
+  finally{_auditFlushing=false;}
 }
 // Merges the shared log into this device's own. Entries are immutable and carry their own timestamp, so
 // de-duplicating on (timestamp + who + what) is enough - there is nothing to reconcile.
@@ -27571,7 +27710,13 @@ async function pullAuditLog(){
       _auditReadOk=false;if(/does not exist|schema cache|not find the table/i.test(error.message||""))_auditTableMissing=true;else _swallow("shared change log read",error);
       return;
     }
-    _auditReadOk=true;const key=x=>[x.ts,x.user||x.user_name||"",x.dept||"",x.action||"",x.detail||""].join("\u0000");
+    _auditReadOk=true;const key=_auditKey;
+    if(!localStorage.getItem(AUDIT_BACKFILL_KEY)){/* once per device: entries made before they could be sent (local mode, earlier refusals) join the outbox */
+      const onServer=new Set((data||[]).map(r=>key({ts:r.ts,user:r.user_name,dept:r.dept,action:r.action,detail:r.detail})));
+      const queued=new Set(_auditOutbox.map(key));
+      AUDIT.forEach(a=>{if(!onServer.has(key(a))&&!queued.has(key(a)))_auditOutbox.push({ts:a.ts,user:a.user||"",dept:a.dept||"",action:a.action||"",detail:a.detail||""});});
+      _auditOutboxSave();try{localStorage.setItem(AUDIT_BACKFILL_KEY,"1");}catch(e){}
+    }
     const seen=new Set(AUDIT.map(key));
     let added=0;
     (data||[]).forEach(r=>{
@@ -27579,6 +27724,7 @@ async function pullAuditLog(){
       if(seen.has(key(e)))return;
       seen.add(key(e));AUDIT.push(e);added++;
     });
+    _flushAuditOutbox();
     if(added){
       AUDIT.sort((a,b)=>(a.ts<b.ts?-1:1));
       if(AUDIT.length>2000)AUDIT=AUDIT.slice(-2000);
@@ -27604,10 +27750,12 @@ async function _rebindLiveClientForPin(){
   try{await maybeUploadOnConnect(false,true,{stayConnected:true,quietNoAccess:true});if(SUPABASE_CLIENT)await pullAll(false,true);}finally{_syncReviewPending=false;_pinRebindActive=false;}
   if(SUPABASE_CLIENT){_startSyncWatchdogs();if(!_realtimeScheduleReceiving)await subscribe(true);_applySyncUiState();try{syncNav();}catch(e){}render();}
 }
+let _hadRevPin=false,_revSetByPin=false;
 async function _requestLivePinSession(pin){
+  if(!SUPABASE_CLIENT)return null; /* Stay local / not connected: a PIN is checked on this device only and is never sent to the live server */
   const saved=load("hotel_supa",null),url=(saved&&saved.url)||(el("supaUrl")&&el("supaUrl").value.trim()),key=(saved&&saved.key)||(el("supaKey")&&el("supaKey").value.trim());
   if(!url||!key||!pin)return null;
-  try{const r=await fetch(url.replace(/\/+$/ ,"")+"/functions/v1/hotel-pin-session",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({pin:String(pin)})});const body=await r.json().catch(()=>({}));if(!r.ok){if(r.status!==401)console.warn("Live PIN session not available:",body.error||("HTTP "+r.status));return null;}const expiresAt=Date.parse(body.expiresAt||"")||0;if(!body.token||expiresAt<=Date.now())return null;const rec={token:body.token,expiresAt,displayName:body.displayName||"PIN user",role:body.role||"manager",dept:body.dept||null,canEditSettings:body.canEditSettings!==false};const _prevLive=_activeLivePinSession();_storeLivePinSession(rec,!_onePinPerTab());_applyOnePinPerTab(_prevLive,rec);_scopeExtraUnlocked=(rec.role==="viewer")?null:(rec.dept?[canonicalDeptKey(rec.dept)]:DEPT_KEYS.slice());try{await _rebindLiveClientForPin();}finally{_scopeExtraUnlocked=null;}return{name:rec.displayName,role:rec.role,dept:rec.dept||undefined,livePin:true};}catch(e){console.warn("Live PIN session request failed:",e);return null;}
+  try{const r=await fetch(url.replace(/\/+$/ ,"")+"/functions/v1/hotel-pin-session",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({pin:String(pin)})});const body=await r.json().catch(()=>({}));if(!r.ok){if(r.status!==401)console.warn("Live PIN session not available:",body.error||("HTTP "+r.status));return null;}const expiresAt=Date.parse(body.expiresAt||"")||0;if(!body.token||expiresAt<=Date.now())return null;const rec={token:body.token,expiresAt,displayName:body.displayName||"PIN user",role:body.role||"manager",dept:body.dept||null,canEditSettings:body.canEditSettings!==false};const _prevLive=_activeLivePinSession();_hadRevPin=_syncReviewPending;_syncReviewPending=true;_revSetByPin=true; /* block automatic uploads from the instant the new token exists until the review has been answered */_storeLivePinSession(rec,!_onePinPerTab());_applyOnePinPerTab(_prevLive,rec);_scopeExtraUnlocked=(rec.role==="viewer")?null:(rec.dept?[canonicalDeptKey(rec.dept)]:DEPT_KEYS.slice());try{await _rebindLiveClientForPin();}finally{_scopeExtraUnlocked=null;_syncReviewPending=_hadRevPin;_revSetByPin=false;}return{name:rec.displayName,role:rec.role,dept:rec.dept||undefined,livePin:true};}catch(e){if(_revSetByPin){_syncReviewPending=_hadRevPin;_revSetByPin=false;}console.warn("Live PIN session request failed:",e);return null;}
 }
 /* While a PIN is being checked (server session request plus the live re-read) further lock and unlock clicks are ignored and the header says so.
    The 60 s limit releases the guard if a request never returns. */
@@ -27623,15 +27771,38 @@ async function _resolvePinUser(pin,dept){
   _setPinChecking(true);
   try{return await _resolvePinUserInner(pin,dept);}finally{_setPinChecking(false);}
 }
+/* One PIN, both places: a PIN the live copy accepted is also remembered on this device, so the same PIN still unlocks when the tab is local or offline. */
+function _cacheLivePinUserLocally(u,pin){
+  if(!u||!pin||u.role==="viewer")return;
+  const has=USERS.find(x=>x&&String(x.pin)===String(pin)&&((x.dept||"")===(u.dept||"")));if(has)return;
+  if(USERS.some(x=>x&&String(x.pin)===String(pin)))return; /* never shadow another person's PIN */
+  USERS.push({name:u.name,role:u.role,dept:u.dept||undefined,pin:String(pin),fromLive:true});save("hotel_users",USERS);try{drawUsers();}catch(e){}
+}
 async function _resolvePinUserInner(pin,dept){
-  let u=await _requestLivePinSession(pin);if(!u)u=userByPin(pin,dept);
+  let u=await _requestLivePinSession(pin);let _fromLocal=false;
+  if(u){try{_cacheLivePinUserLocally(u,pin);}catch(e){}}
+  else{u=userByPin(pin,dept);_fromLocal=!!u;if(u&&SUPABASE_CLIENT&&u.role!=="viewer"){try{setTimeout(()=>flashNote("PIN accepted on this device. The live copy does not know this PIN yet, so edits stay on this device until it is added there."),0);}catch(e){}}}
   if(!u&&!SUPABASE_CLIENT&&!USERS.length){const again=await uiPrompt("No local PIN users are configured. Re-enter this PIN to create the first manager for "+CFG[dept||DEPT].label+" ("+PIN_DIGITS+" digits):","");if(String(again)===String(pin)&&_pinFormatOk(pin)){u={name:(CFG[dept||DEPT].label||dept||DEPT)+" Manager",role:"manager",pin:String(pin),dept:dept||DEPT};USERS.push(u);save("hotel_users",USERS);}else if(again!==null&&again!=="Cancel")uiAlert("The PINs did not match, or the PIN was not "+PIN_DIGITS+" digits.");}
   if(u&&!(await _rotateLegacyPinIfRequired(u)))return null;return u;
 }
 // NEW — see this function's own call sites (unlockDeptForEdit/requestEditAccessForDept/unlockSettingsFor) for the full "asked to enter pin again when I switch to hsk" fix this closes. [C1605]
+/* Each PIN login is its own identity (LOGINS). A department is unlocked while ANY login covers it, so a shared manager and a department PIN held together do not replace each other, and locking one leaves the other in place. EDITMEM is the per-department view derived from LOGINS. */
+function _loginKey(u){return (u&&u.dept?u.dept:"*")+"|"+(u&&u.name||"");}
+function _isPinLoginUser(u){return !!u&&u!==true&&(u.livePin===true||u.pin!==undefined||u.role!==undefined&&!u.email&&!/@/.test(String(u.name||'')));}
+function _loginCovers(l,d){return !!l&&(!l.dept||l.dept===d);}
+function _bestLoginFor(d){const c=LOGINS.filter(l=>_loginCovers(l,d));return c.find(l=>l.livePin===true&&l.dept)||c.find(l=>l.livePin===true)||c.find(l=>l.dept)||c[0]||null;}
+function _rebuildEditMem(){
+  DEPT_KEYS.forEach(d=>{const b=_bestLoginFor(d),cur=EDITMEM[d];
+    if(b)EDITMEM[d]=b;else if(cur&&cur!==true&&cur._lk)delete EDITMEM[d];});
+  if(EDIT_DEPT&&EDITMEM[EDIT_DEPT]){const m=EDITMEM[EDIT_DEPT];if(m!==true&&(!CURRENT_USER||(CURRENT_USER!==m&&_isPinLoginUser(CURRENT_USER)&&!LOGINS.some(l=>l._lk===_loginKey(CURRENT_USER)))))CURRENT_USER=m;}
+  else if(EDIT&&EDIT_DEPT){EDIT=false;EDIT_DEPT=null;CURRENT_USER=null;}
+}
+function _removeLogins(pred){const gone=LOGINS.filter(pred);if(!gone.length)return gone;LOGINS=LOGINS.filter(l=>!pred(l));_rebuildEditMem();return gone;}
 function grantEditMemFor(u){
-  if(u&&u.dept){EDITMEM[u.dept]=u;}
-  else{DEPT_KEYS.forEach(dp=>{EDITMEM[dp]=u;});}
+  if(!u)return;
+  if(u===true){DEPT_KEYS.forEach(dp=>{EDITMEM[dp]=u;});return;}
+  const l=Object.assign({},u,{_lk:_loginKey(u)});
+  LOGINS=LOGINS.filter(x=>x._lk!==l._lk);LOGINS.push(l);_rebuildEditMem();
 }
 let ACTUAL=load("hotel_actual",{});
 let ACTUALD=load("hotel_actuald",{}); // ACTUALD[dept][wk][name][day]=hours
@@ -29389,7 +29560,7 @@ function saveUserEdit(i){
   const oldName=USERS[i].name,wasActive=(CURRENT_USER&&CURRENT_USER.name===oldName)||Object.values(EDITMEM||{}).some(x=>x&&x!==true&&x.name===oldName),rec={name:n,role:r,pin:p};if(d)rec.dept=d;
   USERS[i]=rec;save("hotel_users",USERS);_editingUserIndex=-1;
   // Permission/PIN/name changes take effect immediately and safely: an edited active account must re-enter its PIN.
-  if(wasActive){EDIT=false;EDIT_DEPT=null;CURRENT_USER=null;EDITMEM={};_saveEditSession();}
+  if(wasActive){EDIT=false;EDIT_DEPT=null;CURRENT_USER=null;EDITMEM={};LOGINS=[];_saveEditSession();}
   drawUsers();updateAuth();flashNote("Updated "+n+(wasActive?". Re-enter the PIN to resume editing.":"."));
 }
 function addUser(){const n=el("uName").value.trim(),r=el("uRole").value,p=el("uPin").value.trim();const dSel=el("uDept");const d=(dSel&&dSel.value)||"";if(!n||!p){uiAlert("Name and PIN required.");return;}if(!_pinFormatOk(p)){uiAlert("The PIN must be exactly "+PIN_DIGITS+" digits.");return;}const rec={name:n,role:r,pin:p};if(d)rec.dept=d;USERS.push(rec);save("hotel_users",USERS);el("uName").value="";el("uPin").value="";if(dSel)dSel.value="";drawUsers();}
@@ -29417,7 +29588,8 @@ async function showAudit(){
   const _html=rows.length?(`<div class="tblwrap" style="overflow:auto;border-radius:8px;max-height:60vh"><table style="table-layout:fixed;min-width:${_tableWidth}px;width:100%">${_colgroup}<thead><tr><th>When</th><th>User</th><th>Dept</th><th style="text-align:left">Change</th></tr></thead><tbody>`+rows.map(r=>`<tr><td class="small" style="white-space:nowrap">${esc(new Date(r.ts).toLocaleString())}</td><td class="small" style="overflow-wrap:break-word">${r.user?(esc(r.user)+(r._inferred?' <span class="muted" title="No user was recorded for this entry. Shown as the department\'s manager account, which is who its changes are made under.">(assumed)</span>':'')):'<span class="muted">\u2014</span>'}</td><td class="small" style="text-align:center">${esc(r.dept)}</td><td class="small" style="text-align:left;overflow-wrap:break-word">${esc(r.detail)}</td></tr>`).join("")+"</tbody></table></div>"):"<span class='muted'>No changes logged yet.</span>";
   openGenericViewModal("Change log ("+nfmt(rows.length)+(rows.length===1?" entry":" entries")+", newest first)",_gapNote+_html);
 }
-function exportAudit(){const rows=(AUDIT||[]);const csv=["timestamp,user,department,action,detail"].concat(rows.map(r=>`"${r.ts}","${r.user}","${deptLabel(r.dept)}","${r.action}","${(r.detail||"").replace(/"/g,'\'\'')}"`)).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=_appendDownloadStamp("hotel_change_log.csv");a.click();}
+function _csvCell(v){let t=String(v==null?"":v);if(/^[=+\-@\t\r]/.test(t))t="'"+t;return '"'+t.replace(/"/g,'""')+'"';}
+function exportAudit(){const rows=(AUDIT||[]);const csv=["timestamp,user,department,action,detail"].concat(rows.map(r=>[r.ts,r.user,deptLabel(r.dept),r.action,r.detail].map(_csvCell).join(","))).join("\n");const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=_appendDownloadStamp("hotel_change_log.csv");a.click();}
 /* LEAVE RANGES (Settings-managed; stamped to schedule; auto-drop when past) ---------- */
 let LEAVES=load("hotel_leaves",{});
 // FLOORS was keyed FLOORS[week][name], with no department anywhere in it - fine while Housekeeping was the only department that used floors, and wrong the moment Dusit Beach arrived: two… [C1716]
