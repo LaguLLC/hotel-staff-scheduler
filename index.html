@@ -170,6 +170,8 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
   button{font-family:inherit;cursor:pointer;border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;font-size:13px;min-width:24px!important;min-height:24px!important;}
   button.diffJump{display:inline;padding:0;border:0;background:transparent;color:#1b4b8a;font:inherit;text-align:left;line-height:1.45;border-radius:2px;}
   button.diffJump:hover,button.diffJump:focus{text-decoration:underline;outline:2px solid rgba(27,75,138,.18);outline-offset:1px;}
+  button.linkBtn{display:inline;border:0;background:transparent;color:#1b4b8a;font:inherit;line-height:inherit;padding:0;margin:0;min-width:0!important;min-height:0!important;border-radius:2px;text-decoration:underline;vertical-align:baseline;}
+  button.linkBtn:hover,button.linkBtn:focus{color:#12365f;outline:2px solid rgba(27,75,138,.18);outline-offset:1px;}
     /* .mini needs its own explicit rule. Without a fixed height these buttons took their height and line-height
        from the surrounding <h2> (#gridTitle) font metrics, which renders differently across browsers and zoom
        levels even with an inline font-size; a fixed height + vertical-align keeps all of them identical. */
@@ -180,6 +182,7 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
        browser and font, so it does not match reliably, and the 24px .mini is a visible mismatch. Enforces the
        Build Convention "field heights are uniform (30px) across inputs, selects, and buttons in a row". */
   .btn30{height:30px;padding:0 10px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;line-height:1;overflow:hidden;}
+  .btn30.iconOnly{width:30px;min-width:30px;padding:0;flex:0 0 30px;}
     /* overflow:hidden on .btn30 clips symbol/emoji glyphs. Glyphs drawn from a colour-emoji or symbol fallback
        font (e.g. the down arrow in "Export...") carry taller internal metrics than Latin text at the same
        font-size; line-height:1 does not contain them, and flex align-items:center still honours the child's
@@ -564,7 +567,8 @@ t.sheetStubs=true}if(t.type=="array"){t.type="binary";var a=xk(e,t);t.type="arra
      selector rather than changing the shared helper. */
   #pcvIdTable td.fz:first-child,#pcvIdTable th.fz:first-child,
   .xlProblemTable td.fz:first-child,.xlProblemTable th.fz:first-child{
-    border-right:none!important;box-shadow:1px 0 0 0 var(--line);}
+    border-right:none!important;box-shadow:1px 0 0 0 var(--line),inset 0 -1px 0 0 var(--line);}
+  .xlProblemTable tbody td{border-bottom:none;box-shadow:inset 0 -1px 0 0 var(--line);}
   /* #pcvDedupeTable is deliberately not in the selector above. It freezes TWO columns (checkbox, name), so its
      real frozen edge is the name column (idx 1), which fzCellAttrs already marks as .fz-edge. A ":first-child"
      entry here would hit the checkbox column and strip its border-right, removing the divider between the
@@ -1927,8 +1931,8 @@ function uiDialog(msg,btns,withInput,def,cancelLabel,enterLabel,opts){
   });
 }
 /* SHIFT PRESETS & CODES ---------- */
-const CODES=["OFF","R-OFF","PTO","LOA","LWOP","FMLA","E-LEAVE","BDH","AB","HU","OC","TASK FORCE","PROJECT","GC","LAUNDRY","ROOMS","CONTROLLER"];
-const CODES_COMMON=["OFF","R-OFF","PTO","LOA","LWOP","FMLA","E-LEAVE","BDH","AB","OC"];
+const CODES=["OFF","R-OFF","HOLIDAY","PTO","LOA","LWOP","FMLA","E-LEAVE","BDH","AB","HU","OC","TASK FORCE","PROJECT","GC","LAUNDRY","ROOMS","CONTROLLER"];
+const CODES_COMMON=["OFF","R-OFF","HOLIDAY","PTO","LOA","LWOP","FMLA","E-LEAVE","BDH","AB","OC"];
 // FO task codes (see TASK_ASSIGN_CODES' own comment).
 const CODES_FO=CODES_COMMON.concat(["TASK FORCE","PROJECT","F&B"]);
 const CODES_DTHSK=CODES_COMMON.concat(["GC","GC TRAINEE","LAUNDRY","ROOMS","CONTROLLER","PROJECT","LAUNDRY CHUTE"]);
@@ -1943,7 +1947,7 @@ const TASK_ASSIGN_CODES=[...new Set(["GC","GC TRAINEE","TASK FORCE","PROJECT","O
 const ABSENCE_CODES=["NCNS","CALLOUT"]; // NCNS = No call/no show; CALLOUT = Called out (gave some notice, but after being scheduled)
 const ABSENCE_CODE_LABELS={"NCNS":"No call/no show","CALLOUT":"Called out"};
 // Single source of truth for the off/leave/absence code families; classify() and all checks read these.
-const LEAVE_ONLY_CODES=["PTO","LOA","LWOP","FMLA","E-LEAVE","BDH","AB"];
+const LEAVE_ONLY_CODES=["HOLIDAY","PTO","LOA","LWOP","FMLA","E-LEAVE","BDH","AB"];
 const OFF_FAMILY_ALL=["OFF","R-OFF"].concat(LEAVE_ONLY_CODES).concat(ABSENCE_CODES);
 // Code-first combined shape, e.g. "HM /10:AM" (stored shape is "<time-range>/<CODE>"). Longest code first.
 const CODE_FIRST_TIME_RE=new RegExp("^("+TASK_ASSIGN_CODES.map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")).sort((a,b)=>b.length-a.length).join("|")+")\\s*/\\s*(\\d{1,2}:?\\d{0,2}\\s*(?:am|pm)?)$","i");
@@ -1987,6 +1991,11 @@ function formatAssignedCellHtml(v){
   if(/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(raw)){
     const _parts=raw.split("-");
     return `<span class="shifttimerange">${esc(_parts[0])}-<wbr>${esc(_parts[1])}</span>`;
+  }
+  // Canonical split shifts are stored as comma-separated ranges and shown one range per line.
+  const _multi=raw.split(/\s*,\s*/);
+  if(_multi.length>1&&_multi.every(x=>/^\d{2}:\d{2}-\d{2}:\d{2}$/.test(x))){
+    return _multi.map(x=>{const p=x.split("-");return `<span class="shifttimerange">${esc(p[0])}-<wbr>${esc(p[1])}</span>`;}).join("<br>");
   }
   return esc(raw);
 }
@@ -2035,12 +2044,14 @@ function shiftHours(v){ // "14:00-22:30" -> hours; coded -> HRS_PER_SHIFT; OFF/l
   if(!v)return 0; const cls=classify(v); if(cls==="off"||cls==="leave")return 0;
   v=stripCellAnnotations(v); // annotations/seconds break the regex: see stripCellAnnotations(), stripSeconds()
   v=stripSeconds(v);
-  const m=v.match(/(\d{1,2}):?(\d{2})?\s*(am|pm)?\s*[-–]\s*(\d{1,2}):?(\d{2})?\s*(am|pm)?/i);
-  if(m){let h1=+m[1]+(m[2]?+m[2]/60:0),h2=+m[4]+(m[5]?+m[5]/60:0);
+  const re=/(\d{1,2}):?(\d{2})?\s*(am|pm)?\s*[-–]\s*(\d{1,2}):?(\d{2})?\s*(am|pm)?/ig;
+  let m,total=0,count=0;
+  while((m=re.exec(v))){let h1=+m[1]+(m[2]?+m[2]/60:0),h2=+m[4]+(m[5]?+m[5]/60:0);
     const ap1=(m[3]||"").toLowerCase(),ap2=(m[6]||"").toLowerCase();
     if(ap1==="pm"&&h1<12)h1+=12; if(ap1==="am"&&h1===12)h1=0;
     if(ap2==="pm"&&h2<12)h2+=12; if(ap2==="am"&&h2===12)h2=0;
-    let d=h2-h1; if(d<0)d+=24; if(d>0)return Math.round(d*2)/2;}
+    let d=h2-h1; if(d<0)d+=24;if(d>0){total+=d;count++;}}
+  if(count)return Math.round(total*2)/2;
   return null; // unparseable -> null (flagged, never a silent 7.5)
 }
 /* SEED DATA (affiliate's Aug 2026 sheets) ---------- */
@@ -2296,35 +2307,11 @@ function fixupDBGSAnsweredDesignationsRev819(){
 }
 
 function fixupThursdayWorkweeksRev813(){
-  // Workweek is Thu-Wed everywhere; some browsers still carry the legacy app-wide Friday start.
-  try{
-    if(CFG._allDeptThursdayWorkweekMigRev813)return;
-    const target=4,oldDow={};DEPT_KEYS.forEach(dp=>{oldDow[dp]=dowOffset(dp);});
-    DEPT_KEYS.forEach(dp=>{
-      /* Already Thursday with Thursday-only history: untouched, so no new changedAt differs from live. */
-      const h=CFG[dp].weekStartHistory,pure=!Array.isArray(h)||!h.length||h.every(x=>x&&Number(x.dow)===target);
-      if(oldDow[dp]===target&&Number(CFG[dp].weekStartDow)===target&&pure)return;
-      CFG[dp].weekStartDow=target;CFG[dp].weekStartHistory=[{from:"0001-01-01",dow:target,changedAt:todayISO()}];
-    });
-    DEPT_KEYS.forEach(dp=>{
-      if(oldDow[dp]===target)return;
-      _migrateRowDayWeeks(ASSIGN,dp,oldDow[dp],target,null);
-      _migrateRowDayWeeks(CHECKINS,dp,oldDow[dp],target,null);
-      _migrateRowDayWeeks(ACTUALD,dp,oldDow[dp],target,null);
-      _migrateRowDayWeeks(ACTUALD_AUTOSRC,dp,oldDow[dp],target,null);
-      _migrateRowDayWeeks(ACTUALD_IMPORTDATE,dp,oldDow[dp],target,null);
-      _migrateRowDayWeeks(ACTUALD_TIMES,dp,oldDow[dp],target,null);
-      _migrateRowDayWeeks(ACTUALD_REVIEWED,dp,oldDow[dp],target,null);
-      _migrateDayRowWeeks(ROOM_ASSIGN,dp,oldDow[dp],target,null);
-      _migrateWholeWeekMap(FLOORS,dp,target,null);_migrateWholeWeekMap(LOCKS,dp,target,null);_migrateWholeWeekMap(SETHIST,dp,target,null);
-      if(ACTUAL[dp]){const next={};Object.keys(ACTUAL[dp]).forEach(w=>{const mid=new Date(w+"T00:00:00");mid.setDate(mid.getDate()+3);next[weekKey(_weekStartForDow(mid,target))]=ACTUAL[dp][w];});ACTUAL[dp]=next;}
-    });
-    // Demand is per property and all peers are already migrated, so old boundaries collapse into one Thursday key.
-    DEPT_KEYS.forEach(dp=>{if(oldDow[dp]!==target)_migrateDemandBoundary(dp,oldDow[dp],target,null);});
-    CFG._allDeptThursdayWorkweekMigRev813=true;
-    [["hotel_cfg",CFG],["hotel_assign",ASSIGN],["hotel_demand",DEMAND],["hotel_checkins",CHECKINS],["hotel_actual",ACTUAL],["hotel_actuald",ACTUALD],["hotel_actuald_autosrc",ACTUALD_AUTOSRC],["hotel_actuald_importdate",ACTUALD_IMPORTDATE],["hotel_actuald_times",ACTUALD_TIMES],["hotel_actuald_reviewed",ACTUALD_REVIEWED],["hotel_roomassign",ROOM_ASSIGN],["hotel_floors",FLOORS],["hotel_locks",LOCKS],["hotel_sethist",SETHIST]].forEach(([k,v])=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(e){_noteErr("fixupThursdayWorkweeksRev813#1",e)}});
-    rebuildWeekStart(new Date());
-  }catch(e){console.warn("Thursday workweek correction skipped",e);}
+  // Retained as a compatibility hook only. The former boot fixup rewrote every department to Thu-Wed before the
+  // first live comparison. A subsequent pull could then restore Fri from live and trigger a confusing Thu -> Fri
+  // toast even though the user had changed and uploaded nothing. Workweek history is now changed only through the
+  // explicit Settings control and its Review & upload flow.
+  return {changed:false};
 }
 
 // Club Lounge cells (2026-10-22 to 2027-01-06) missing from the generated history.
@@ -2496,9 +2483,20 @@ function _hotelPersistStaffBase(){try{localStorage.setItem(HOTEL_STAFF_SYNC_BASE
 function _hotelStaffPublicData(st){const out={};Object.keys(st||{}).forEach(k=>{if(!HOTEL_STAFF_PRIVATE_KEYS.has(k)&&k!=="n"&&k!=="role"&&k!=="type"&&k!=="employed"&&k!=="availDates"&&k!=="unavailable"&&k!=="_staffId")out[k]=st[k];});return out;}
 function _hotelStaffPrivateData(st){const out={};HOTEL_STAFF_PRIVATE_KEYS.forEach(k=>{if(st&&st[k]!==undefined)out[k]=st[k];});return out;}
 function _hotelPrivateReadAllowed(dept){try{return !!(_livePermissions&&(_livePermissions.manager||_livePermissions.allSettings||_livePermissions.settings.has(dept)));}catch(e){return false;}}
+function _hotelGeneratedStaffBase(n){return String(n||"").replace(/(?:\s+\[\d+\])+\s*$/,"").replace(/\s+/g," ").trim();}
+function _hotelCollapseGeneratedStaffRows(rows){
+  const groups=new Map(),out=[];
+  (rows||[]).forEach((st,index)=>{if(!st||!st.n)return;const base=_hotelGeneratedStaffBase(st.n),key=base.toLowerCase();if(!groups.has(key))groups.set(key,[]);groups.get(key).push({st,index,base});});
+  groups.forEach(group=>{
+    group.sort((a,b)=>{const ag=a.st.n!==a.base,bg=b.st.n!==b.base;if(ag!==bg)return ag?1:-1;return String(a.st.n).length-String(b.st.n).length||a.index-b.index;});
+    const keep=group[0].st;out.push(keep);
+    group.slice(1).forEach(x=>{Object.keys(x.st||{}).forEach(k=>{if(k==="n"||k==="_staffId")return;const v=x.st[k];if((keep[k]===undefined||keep[k]===null||keep[k]==="")&&v!==undefined&&v!==null&&v!=="")keep[k]=JSON.parse(JSON.stringify(v));});});
+  });
+  return out;
+}
 function _hotelMergeStaffRows(directoryRows,privateRows){
   const priv=new Map((privateRows||[]).map(r=>[r.staff_id,r]));
-  return (directoryRows||[]).map(r=>{const st=Object.assign({},r.public_data||{});st._staffId=r.staff_id;st.n=r.display_name;st.role=r.role||"";st.type=r.employment_type||"";st.employed=r.active!==false;if(r.availability&&Object.keys(r.availability).length)st.availDates=r.availability;const p=priv.get(r.staff_id);if(p){const set=(k,v)=>{if(v!==null&&v!==undefined&&v!=="")st[k]=v;};set("payRate",p.pay_rate);set("birthday",p.birthday);set("hireDate",p.hire_date);set("note",p.notes);set("alternateName",p.alternate_name);set("paycomEmployeeId",p.paycom_employee_id);set("paycomBadgeNumber",p.badge_number);set("guestRating",p.guest_rating);set("performanceScore",p.performance_score);Object.assign(st,p.private_data||{});}return st;});
+  return _hotelCollapseGeneratedStaffRows((directoryRows||[]).map(r=>{const st=Object.assign({},r.public_data||{});st._staffId=r.staff_id;st.n=r.display_name;st.role=r.role||"";st.type=r.employment_type||"";st.employed=r.active!==false;if(r.availability&&Object.keys(r.availability).length)st.availDates=r.availability;const p=priv.get(r.staff_id);if(p){const set=(k,v)=>{if(v!==null&&v!==undefined&&v!=="")st[k]=v;};set("payRate",p.pay_rate);set("birthday",p.birthday);set("hireDate",p.hire_date);set("note",p.notes);set("alternateName",p.alternate_name);set("paycomEmployeeId",p.paycom_employee_id);set("paycomBadgeNumber",p.badge_number);set("guestRating",p.guest_rating);set("performanceScore",p.performance_score);Object.assign(st,p.private_data||{});}return st;}));
 }
 function _hotelStaffLookup(list){const byId=new Map(),byName=new Map();(list||[]).forEach(st=>{if(!st||!st.n)return;if(st._staffId)byId.set(st._staffId,st);byName.set(st.n,st);});return{find(st){return(st&&st._staffId&&byId.get(st._staffId))||byName.get(st&&st.n)||null;},byId,byName};}
 function _hotelClone(v){return JSON.parse(JSON.stringify(v||[]));}
@@ -2519,7 +2517,7 @@ async function hotelLoadStaffData(){
   const remoteBy=new Map(DEPT_KEYS.map(d=>[d,snap.byDept[d]||[]]));
   let held=0;const heldDepts=[];
   DEPT_KEYS.forEach(d=>{
-    CFG[d]=CFG[d]||{};const local=Array.isArray(CFG[d].staff)?CFG[d].staff:[],base=Array.isArray(_hotelStaffSyncBase[d])?_hotelStaffSyncBase[d]:[],remote=remoteBy.get(d)||[];
+    CFG[d]=CFG[d]||{};const local=_hotelCollapseGeneratedStaffRows(Array.isArray(CFG[d].staff)?CFG[d].staff:[]),base=_hotelCollapseGeneratedStaffRows(Array.isArray(_hotelStaffSyncBase[d])?_hotelStaffSyncBase[d]:[]),remote=_hotelCollapseGeneratedStaffRows(remoteBy.get(d)||[]);
     const L=_hotelStaffLookup(local),B=_hotelStaffLookup(base),R=_hotelStaffLookup(remote),tomb=((CFG._deletedStaff||{})[d])||{},out=[],seen=new Set(),nextBase=[];
     remote.forEach(theirs=>{const mine=L.find(theirs),prior=B.find(theirs);let merged;if(prior&&mine)merged=_mergeStaffRecord3(prior,mine,theirs);else if(mine)merged=_mergeStaffForConnect(mine,theirs);else merged=theirs;out.push(merged);seen.add(merged.n);nextBase.push(theirs);});
     base.forEach(prior=>{if(!prior||!prior.n||seen.has(prior.n)||tomb[prior.n])return;const mine=L.find(prior)||prior;out.push(mine);seen.add(mine.n);nextBase.push(prior);held++;if(!heldDepts.includes(d))heldDepts.push(d);});
@@ -2539,7 +2537,7 @@ async function hotelSaveStaffData(depts){
   const pRead=await SUPABASE_CLIENT.from("staff_private").select("*").in("dept",allowed);if(pRead.error&&!_isRlsDenied(pRead.error))return{ok:false,error:pRead.error};
   const livePrivate=pRead.error?[]:(pRead.data||[]),directory=[],privateRows=[],adopt={},baseNext={};let held=0;
   allowed.forEach(dept=>{
-    const mine=((CFG[dept]||{}).staff)||[],base=Array.isArray(_hotelStaffSyncBase[dept])?_hotelStaffSyncBase[dept]:[],live=_hotelMergeStaffRows((dRead.data||[]).filter(r=>r.dept===dept),livePrivate.filter(r=>r.dept===dept));
+    const mine=_hotelCollapseGeneratedStaffRows(((CFG[dept]||{}).staff)||[]),base=_hotelCollapseGeneratedStaffRows(Array.isArray(_hotelStaffSyncBase[dept])?_hotelStaffSyncBase[dept]:[]),live=_hotelCollapseGeneratedStaffRows(_hotelMergeStaffRows((dRead.data||[]).filter(r=>r.dept===dept),livePrivate.filter(r=>r.dept===dept)));
     const B=_hotelStaffLookup(base),R=_hotelStaffLookup(live),tomb=((CFG._deletedStaff||{})[dept])||{},out=[],seen=new Set();
     mine.forEach(local=>{if(!local||!local.n||tomb[local.n])return;const prior=B.find(local),theirs=R.find(local);if(prior&&!theirs&&!_reviewUploadInProgress){out.push(local);seen.add(local.n);held++;return;}const merged=theirs?_mergeStaffRecord3(prior,local,theirs):local;const rows=_hotelRowsForStaff(dept,merged);directory.push(rows.directory);privateRows.push(rows.privateRow);out.push(merged);seen.add(merged.n);});
     live.forEach(st=>{if(!st||!st.n||seen.has(st.n)||tomb[st.n])return;out.push(st);seen.add(st.n);});
@@ -2762,6 +2760,51 @@ const _XL_PLAIN_CODES=["OFF","R-OFF","PTO","LWOP","LOA","FMLA","E-LEAVE","BDH","
   "TASK FORCE","PROJECT","GC","GC TRAINEE","TRAINEE","OC","F&B","MB","HM","RC","LAUNDRY","ROOMS","CONTROLLER",
   "LAUNDRY CHUTE","CHUTTER","TRN","VACATION","SICK","HOLIDAY"];
 
+// Narrow aliases evidenced by hotel schedule grids. These convert source shorthand to codes and complete shifts the
+// scheduler already understands; unlisted text still goes through Data quality rather than being guessed.
+const _XL_SHIFT_ALIASES=Object.freeze({
+  "H":"HOLIDAY",
+  "HOLIDAY":"HOLIDAY",
+  "VL":"PTO"
+});
+const _XL_START_ONLY_SHIFTS=Object.freeze({
+  "9AM":"09:00-17:30",
+  "9A":"09:00-17:30",
+  "900AM":"09:00-17:30",
+  "900A":"09:00-17:30",
+  "830AM":"08:30-17:00",
+  "830A":"08:30-17:00",
+  "0830AM":"08:30-17:00",
+  "0830A":"08:30-17:00"
+});
+const _XL_KNOWN_SHIFT_SUFFIXES=Object.freeze({"PROJECT":"PROJECT","PA":"PA","GC":"GC","AP":"AP"});
+function _xlShiftTextKey(v){
+  return String(v==null?"":v).normalize("NFC").replace(/\u00A0/g," ").trim().replace(/\s+/g," ").toUpperCase();
+}
+function _xlKnownStartOnlyShift(v){
+  const key=_xlShiftTextKey(v).replace(/[\s.:]/g,"");
+  return _XL_START_ONLY_SHIFTS[key]||"";
+}
+function _xlKnownShiftSuffix(v){
+  const key=_xlShiftTextKey(v);
+  return _XL_KNOWN_SHIFT_SUFFIXES[key]||((typeof TASK_ASSIGN_CODES!=="undefined"&&TASK_ASSIGN_CODES.includes(key))?key:"");
+}
+
+// Returns two or more complete ranges only when everything between them is a separator. This keeps a single
+// annotated shift on the ordinary path while accepting Club Lounge split shifts such as
+// "700 - 1200 1630-2030" and "06:00-12:00, 15:00-20:00".
+function _xlMultipleShiftRanges(v){
+  const atom="\\d{1,4}(?::\\d{1,2})?(?:\\s*(?:am|pm|a|p)\\b)?";
+  const re=new RegExp(atom+"\\s*-\\s*"+atom,"ig"),s=String(v||"");
+  const found=[];let m,last=0;
+  while((m=re.exec(s))){
+    if(!/^[\s,;]+$/.test(s.slice(last,m.index))&&!(last===0&&s.slice(last,m.index).trim()===""))return null;
+    found.push(m[0].trim());last=re.lastIndex;
+  }
+  if(found.length<2||s.slice(last).trim()!=="")return null;
+  return found;
+}
+
 // One time atom -> minutes since midnight, reporting any repair or doubt. Handles 7, 07, 7:30, 7:3, 7A, 7:30AM, 12P, 12A.
 function _xlParseTimeAtom(t){
   const issues=[];
@@ -2826,18 +2869,59 @@ function _xlParseShiftCell(raw){
   s=s.replace(/^\*+(?=\d)/,"").replace(/(\d)\*(?=\d)/,"$1-");
   if(s==="")return out;
 
+  const multiple=_xlMultipleShiftRanges(s);
+  if(multiple){
+    const parts=multiple.map(x=>_xlParseShiftCell(x)),blocking=parts.some(x=>!x.token||x.issues.some(i=>i.severity==="blocking"));
+    out.issues=[].concat(...parts.map(x=>x.issues||[]));
+    if(!blocking)out.token=parts.map(x=>x.token).join(", ");
+    return out;
+  }
+
   // "OFF ®" is R-OFF (rostered day off), not plain OFF, so the mark is not simply stripped for that value.
   const upper=s.toUpperCase();
   if(upper==="OFF"&&hadRegMark)return (out.token="R-OFF",out);
   if(upper==="OFF R"||upper==="OFFR"||upper==="OFF-R"||upper==="R OFF")return (out.token="R-OFF",out);
+  // Asterisks and ordinal numbers mark which rostered day off the source author counted; they do not change OFF.
+  if(/^OFF(?:\s*\*|\s+\d+\s*\*?)?$/.test(upper)){
+    out.token="OFF";
+    if(upper!=="OFF")out.issues.push({code:"confirm_off_marker",msg:'"'+s+'" looks like OFF with a source marker',severity:"fixable",suggestion:"OFF"});
+    return out;
+  }
+  const alias=_XL_SHIFT_ALIASES[_xlShiftTextKey(s)];
+  if(alias){
+    out.token=alias;
+    out.issues.push({code:"confirm_alias",msg:'"'+s+'" may mean "'+alias+'"',severity:"fixable",suggestion:alias});
+    return out;
+  }
+  // The BV GU grid uses these two start-only labels consistently beside 8.5-hour ranges. Do not extend the same
+  // assumption to other bare start times: those remain blocking and require a Data quality decision.
+  const completeStartOnly=_xlKnownStartOnlyShift(s);
+  if(completeStartOnly){
+    out.token=completeStartOnly;
+    out.issues.push({code:"confirm_start_only",msg:'"'+s+'" gives only a start time; the end time is a suggested reading',severity:"fixable",suggestion:completeStartOnly});
+    return out;
+  }
 
   // Text before the FIRST slash is the time (if it has a digit); the rest is a task/area suffix. No digit: a code.
   let timePart=s,suffix="";
-  let annotated=s.match(/^(\d{1,4}(?::\d{1,2})?\s*(?:am|pm|a|p)?\s*-\s*\d{1,4}(?::\d{1,2})?\s*(?:am|pm|a|p)?)(.*)$/i);
-  // Hotel annotations are upper-case codes. Lower-case prose after a range is still treated as trailing junk and
-  // raised for review rather than silently becoming a task suffix.
-  if(annotated&&(!/[A-Z]/.test(annotated[2])||/[a-z]/.test(annotated[2])))annotated=null;
-  if(annotated&&annotated[2].trim()){timePart=annotated[1].trim();suffix=annotated[2].replace(/^[*\/\s]+/,"").trim();}
+  let annotated=s.match(/^(\d{1,4}(?::\d{1,2})?\s*(?:(?:am|pm|a|p)\b)?\s*-\s*\d{1,4}(?::\d{1,2})?\s*(?:(?:am|pm|a|p)\b)?)(.*)$/i);
+  if(annotated){
+    const tail=annotated[2].replace(/^[*\/\s]+/,"").replace(/\*+$/,"").trim();
+    const knownSuffix=_xlKnownShiftSuffix(tail);
+    // Asterisks alone are source annotations and can be dropped. A known task suffix is suggested, but a non-canonical
+    // space/star spelling still needs confirmation. Unknown trailing text (including "*T") is never guessed.
+    if(!tail){timePart=annotated[1].trim();}
+    else if(knownSuffix){
+      timePart=annotated[1].trim();suffix=knownSuffix;
+      if(!/^\s*\//.test(annotated[2]))out.issues.push({code:"confirm_shift_suffix",msg:'"'+s+'" appears to combine a shift with the '+knownSuffix+' task code',severity:"fixable"});
+    }else if(tail!=="T"&&/[A-Z]/.test(tail)&&!/[a-z]/.test(tail)){
+      // Preserve established all-caps hotel annotations used by other workbooks (for example AP/AD and EMP ORT).
+      timePart=annotated[1].trim();suffix=tail;
+    }else{
+      out.issues.push({code:"unparseable",msg:'"'+s+'" has trailing text ("'+tail+'") the app cannot infer',severity:"blocking"});
+      return out;
+    }
+  }
   const slash=s.indexOf("/");
   if(slash>=0&&!annotated){
     const head=s.slice(0,slash).trim();
@@ -2927,6 +3011,7 @@ function _xlParseShiftCell(raw){
   else if(len>780)out.issues.push({code:"implausible_length",severity:"fixable",
     msg:'"'+s+'" works out at '+(len/60).toFixed(1)+" hours",suggestion:token});
   out.token=token+(suffix?("/"+suffix):"");
+  out.issues.forEach(i=>{if(i.code==="confirm_shift_suffix"&&!i.suggestion)i.suggestion=out.token;});
   return out;
 }
 
@@ -2939,13 +3024,14 @@ function _xlIsBareNumber(v){
   const t=String(v).trim();
   return t!==""&&/^-?\d+(\.\d+)?%?$/.test(t);
 }
+function _xlIsMetricTuple(v){return /^\s*-?\d+(?:\.\d+)?(?:\s*\/\s*-?\d+(?:\.\d+)?){1,3}\s*$/.test(String(v==null?"":v));}
 function _xlClassifyRow(row,dayCols){
   let nums=0,filled=0;
   dayCols.forEach(c=>{
     const v=row[c];
     if(v==null||String(v).trim()==="")return;
     filled++;
-    if(_xlIsBareNumber(v))nums++;
+    if(_xlIsBareNumber(v)||_xlIsMetricTuple(v))nums++;
   });
   if(!filled)return "header";
   if(nums>=4&&nums===filled)return "metric";
@@ -3077,6 +3163,10 @@ function _xlBuildDayValue(cell,contCell){
 
 // Data quality decisions, keyed "<sheetIndex>|<row>|<col>".
 let _xlCellOverrides={};
+// Legacy staged choices are kept in snapshots for backward compatibility. New selections apply immediately.
+let _xlPendingChoices={};
+// Manual text survives unrelated preview refreshes until it is committed on Enter/blur or cancelled.
+let _xlManualDrafts={};
 // Badge numbers typed in the wizard, keyed by the file's spelling.
 let _xlBadgeOverrides={};
 // What the last parse could not settle; rebuilt each plan run.
@@ -3157,6 +3247,26 @@ function _xlAutoTickDeptSheets(dept){
   });
   if(n){_xlSyncSheetChkAll();_xlSyncDateRangeToSelection();}
   return n;
+}
+function _xlInferImportDeptFromRosters(){
+  try{
+    const rosterOwners=new Map();
+    DEPT_KEYS.forEach(d=>((CFG[d]||{}).staff||[]).forEach(st=>{const k=_xlNormName(st&&st.n);if(!k)return;if(!rosterOwners.has(k))rosterOwners.set(k,new Set());rosterOwners.get(k).add(d);}));
+    const fileNames=new Set();
+    (_xlImportSheets||[]).forEach(s=>{
+      if(!s||!s.weekStartGuess)return;
+      const aoa=s.aoa||[],LAY=s.layout||_xlDetectLayout(aoa),nameCol=LAY.nameCol||0,dayCols=LAY.dayCols||[];
+      for(let r=0;r<aoa.length;r++){
+        const row=aoa[r]||[];if(r===s.dateRowIdx||_xlIsContinuationRow(row,nameCol,dayCols))continue;
+        let cls;try{cls=_xlClassifyRow(row,dayCols);}catch(e){continue;}
+        const nm=String(row[nameCol]==null?"":row[nameCol]).trim();if(cls==="staff"&&nm)fileNames.add(nm);
+      }
+    });
+    const depts=new Set();let matched=0;
+    fileNames.forEach(nm=>{const owners=rosterOwners.get(_xlNormName(nm));if(owners&&owners.size===1){depts.add([...owners][0]);matched++;}});
+    if(fileNames.size>=2&&matched===fileNames.size&&depts.size===1)return{dept:[...depts][0],matched,total:fileNames.size};
+  }catch(e){_noteErr("_xlInferImportDeptFromRosters#1",e)}
+  return null;
 }
 function _xlDeptChanged(){
   try{
@@ -3391,7 +3501,17 @@ function _xlBuildShiftToken(startCell,endCell){
   return{token:null,strayCleaned};
 }
 // Name matching key: drops parenthetical tags, folds case and whitespace.
-function _xlNormName(n){return String(n||"").replace(/\([^)]*\)/g,"").replace(/\s+/g," ").trim().toLowerCase();}
+function _xlNameIdentityParts(n){
+  let s=String(n||"").normalize("NFC").replace(/ /g," ").replace(/[‘’]/g,"'").replace(/[–—]/g,"-").replace(/\([^)]*\)/g," ").replace(/\s+/g," ").trim();
+  const comma=s.indexOf(",");
+  // A single comma is an explicit family/given separator. Reorder only that explicit form; never guess at an unpunctuated name.
+  if(comma>0&&s.indexOf(",",comma+1)<0){const family=s.slice(0,comma).trim(),given=s.slice(comma+1).trim();if(family&&given)s=given+" "+family;}
+  return s.replace(/\s+/g," ").trim();
+}
+function _xlNormName(n){return _xlNameIdentityParts(n).toLowerCase();}
+function _xlDisplayNameText(n){return String(n||"").replace(/\s+/g," ").trim();}
+function _xlDisplayNameHtml(n){return esc(_xlDisplayNameText(n));}
+function _xlGeneratedRepairBase(n){return String(n||"").replace(/(?:\s+\[\d+\])+\s*$/,"").trim();}
 
 // ===== EXCEL -> PAYCOM CONVERTER: a spreadsheet schedule becomes a Paycom punch import file =====
 let _pcvWB=null,_pcvSheets=[],_pcvRows=[],_pcvIssues=[],_pcvIdOverrides={},_pcvCellOverrides={};
@@ -5962,7 +6082,7 @@ async function _xlReadWorkbookFile(file){
     const wb=_xlReadSafe(buf,{type:"array",cellDates:true});
     _xlImportWB=wb;
     // Per sheet: the real "Date" row is the only source of a week's dates.
-    _xlCellOverrides={};_xlBadgeOverrides={};_xlLastIssues=[];_xlLastBadgeRows=[];
+    _xlCellOverrides={};_xlPendingChoices={};_xlManualDrafts={};_xlBadgeOverrides={};_xlLastIssues=[];_xlLastBadgeRows=[];_xlManualErrors={};_xlManualFor=null;
     // A new workbook resets all file-scoped Convert state.
     _pcvRows=[];_pcvIssues=[];_pcvIdOverrides={};_pcvCellOverrides={};_pcvManualFor=null;
     _pcvFrom="";_pcvTo="";_pcvSpan={from:"",to:""};_pcvFileDept="";
@@ -6021,6 +6141,7 @@ function _xlWizSnapshot(){
   try{
     return JSON.stringify({
       ov:_xlNameOverrides||{},ovd:_xlNameOverrideDepts||{},bo:_xlBadgeOverrides||{},co:_xlCellOverrides||{},
+      pc:_xlPendingChoices||{},md:_xlManualDrafts||{},
       ido:_pcvIdOverrides||{},cdo:_pcvCellOverrides||{},ma:_pcvMergedAliases||{},ms:_pcvMergeSnapshots||{},
       rows:_pcvRows||[],
       pcv:PCV_DIRECTORY||{},
@@ -6034,6 +6155,7 @@ function _xlWizRestore(snapStr){
   try{
     const s=JSON.parse(snapStr);
     _xlNameOverrides=s.ov||{};_xlNameOverrideDepts=s.ovd||{};_xlBadgeOverrides=s.bo||{};_xlCellOverrides=s.co||{};
+    _xlPendingChoices=s.pc||{};_xlManualDrafts=s.md||{};
     _pcvIdOverrides=s.ido||{};_pcvCellOverrides=s.cdo||{};_pcvMergedAliases=s.ma||{};_pcvMergeSnapshots=s.ms||{};
     _pcvRows=s.rows||[];
     // Restoring persisted stores: _undoApplying stops this from being recorded as a new edit.
@@ -6230,6 +6352,12 @@ function renderExcelImportSheetPicker(){
       <div id="pcvBody" class="small" style="margin-top:8px"></div>
       <div id="pcvPreview"></div>
     </details>`;
+  const inferred=_xlInferImportDeptFromRosters();
+  if(inferred){
+    const sel=el("xlImportDept"),note=el("xlDeptNote");if(sel)sel.value=inferred.dept;
+    _xlAutoTickDeptSheets(inferred.dept);
+    if(note)note.textContent="Matched all "+nfmt(inferred.matched)+" file names to the "+deptLabel(inferred.dept)+" roster.";
+  }
   _xlRefreshSectionSummaries();
 }
 // From/To fields as Dates (null if blank).
@@ -6254,9 +6382,8 @@ function _xlRefreshSectionSummaries(skipOuterModalRestore){
     try{
       const dq=el("xlDataQuality");
       if(dq){
-        // _planExcelImport takes two arguments (see that function's own comment).
-        const p0=_planExcelImport((el("xlImportDept")||{}).value||"",_xlNameOverrides||{});
-        dq.innerHTML=renderExcelDataQuality(p0.issues);
+        const dept0=(el("xlImportDept")||{}).value||"";
+        dq.innerHTML=renderExcelDataQuality(_xlIssuesIgnoringOverrides(dept0));
       }
     }catch(eDq){
       // A render failure shows an error message, never an empty section that looks like "no issues".
@@ -6275,7 +6402,7 @@ function _xlRefreshSectionSummaries(skipOuterModalRestore){
     }
     const dept=(el("xlImportDept")||{}).value||"";
     const plan=_planExcelImport(dept,_xlNameOverrides||{});
-    const cells=plan.weeks.reduce((a,w)=>a+(w.cellsWritten||0),0);
+    const cells=plan.weeks.reduce((a,w)=>a+(w.cellsWritten||0),0),existing=plan.weeks.reduce((a,w)=>a+(w.cellsSkippedExisting||0),0);
     // One shared count of people (_xlComputeWorkedShiftsByName()) for the whole wizard.
     const {byName}=_xlComputeWorkedShiftsByName(dept);
     // A collapsed count on the Import heading, matching Convert.
@@ -6283,8 +6410,8 @@ function _xlRefreshSectionSummaries(skipOuterModalRestore){
     // Both figures share one merge-folded denominator (_xlFilePeopleSummary()).
     const _sum=_xlFilePeopleSummary(dept);
     if(si)si.textContent=dept
-      ? ("\u2014 "+nfmt(byName.size)+" person(s) with worked shifts, "+nfmt(cells)+" cell(s) to write")
-      : ("\u2014 "+nfmt(byName.size)+"/"+nfmt(_sum.totalCount)+" name(s) have worked shifts, "+nfmt(_sum.matchedCount)+"/"+nfmt(_sum.totalCount)+" match a roster entry");
+      ? ("\u2014 "+nfmt(byName.size)+" person(s) with worked shifts in the file; "+nfmt(cells)+"/"+nfmt(cells+existing)+" schedule cell(s) to write"+(existing?" ("+nfmt(existing)+" already filled)":""))
+      : ("\u2014 "+nfmt(byName.size)+"/"+nfmt(_sum.totalCount)+" name(s) have worked shifts; select Import into to run roster matching");
     const sc=el("xlConvertSummary");
     if(sc)sc.textContent="\u2014 "+nfmt(byName.size)+" person(s) with worked shifts";
     // Keep _pcvRows in step with the count (see _xlSyncConvertRows()).
@@ -6319,14 +6446,28 @@ function applyExcelImportDateFilter(){
 }
 // Builds an import plan (what would be written) without touching ASSIGN/DEMAND. Preview and Import both use it,
 // so the preview always matches what Import writes. _applyExcelImportPlan() does the writing.
-function _planExcelImport(dept,nameOverrides){
+function _xlNameMatchMethod(sourceName,fileName,rosterName,manual){
+  if(manual)return rosterName?"manual":"manual skip";
+  if(!rosterName)return "unmatched";
+  const raw=String(sourceName==null?"":sourceName),trimmed=raw.trim(),collapsed=trimmed.replace(/\s+/g," ");
+  if(raw===rosterName)return "exact";
+  if(trimmed===rosterName&&raw!==trimmed)return "trailing space";
+  if(collapsed===rosterName&&trimmed!==collapsed)return "spacing normalized";
+  if(_xlNormName(raw)===_xlNormName(rosterName)){
+    const rawComma=trimmed.includes(","),rosterComma=String(rosterName).includes(",");
+    return rawComma!==rosterComma?"reordered name":"normalized";
+  }
+  return "manual";
+}
+function _planExcelImport(dept,nameOverrides,onlyFileNames){
   nameOverrides=nameOverrides||{};
   const roster=((CFG[dept]||{}).staff||[]);
-  const rosterByNorm={};roster.forEach(s=>{rosterByNorm[_xlNormName(s.n)]=s.n;});
+  const rosterByNorm=Object.create(null),rosterNormAmbiguous=new Set();
+  roster.forEach(s=>{const k=_xlNormName(s.n);if(!k)return;if(Object.prototype.hasOwnProperty.call(rosterByNorm,k)&&rosterByNorm[k]!==s.n)rosterNormAmbiguous.add(k);else rosterByNorm[k]=s.n;});
   // From/To also filter individual days inside a ticked week; days outside the range are never written.
   const {from:_rangeFrom,to:_rangeTo}=_xlActiveDateRange();
   const _inRange=d=>(!_rangeFrom||d>=_rangeFrom)&&(!_rangeTo||d<=_rangeTo);
-  const plan={weeks:[],weeksSkippedNoSelection:0,strayOnesCleaned:0,unmatchedNames:new Map(),issues:[],badgeRows:[]};
+  const plan={weeks:[],weeksSkippedNoSelection:0,strayOnesCleaned:0,unmatchedNames:new Map(),issues:[],badgeRows:[],nameMappings:new Map(),existingDifferences:[]};
   for(let si=0;si<_xlImportSheets.length;si++){
     const s=_xlImportSheets[si];
     const chk=el("xlSheetChk"+si);
@@ -6398,17 +6539,22 @@ function _planExcelImport(dept,nameOverrides){
     for(let _si=0;_si<staffRows.length;_si++){
       const r=staffRows[_si];
       const nameRaw=(aoa[r]||[])[nameCol];
-      const fileName=String(nameRaw).trim();
+      const sourceName=String(nameRaw==null?"":nameRaw);
+      const fileName=sourceName.trim();
+      if(onlyFileNames&&!onlyFileNames.has(fileName))continue;
       const nextRow=aoa[r+1]||[];
       const hasDataNextRow=_xlIsContinuationRow(nextRow,nameCol,dayCols);
       const normed=_xlNormName(nameRaw);
-      let rosterName=rosterByNorm[normed];
+      let rosterName=rosterNormAmbiguous.has(normed)?null:rosterByNorm[normed];
       // A single-word name never auto-matches (first names repeat across departments); only an explicit mapping can.
       if(rosterName&&normed.split(" ").filter(Boolean).length<2
          &&!Object.prototype.hasOwnProperty.call(nameOverrides,fileName)){
         rosterName=null;
       }
-      if(!rosterName&&Object.prototype.hasOwnProperty.call(nameOverrides,fileName))rosterName=nameOverrides[fileName]||null;
+      const _manualMapping=Object.prototype.hasOwnProperty.call(nameOverrides,fileName);
+      if(!rosterName&&_manualMapping)rosterName=nameOverrides[fileName]||null;
+      const _mappingDept=_manualMapping?((_xlNameOverrideDepts||{})[fileName]||dept):dept;
+      if(!plan.nameMappings.has(fileName))plan.nameMappings.set(fileName,{fileName,sourceName,rosterName:rosterName||"",dept:rosterName?_mappingDept:"",method:_xlNameMatchMethod(sourceName,fileName,rosterName,_manualMapping)});
       // Badge number from the file, if any: feeds the Badge numbers step and fills blank roster numbers.
       const badgeRaw=(badgeCol>=0)?String((aoa[r]||[])[badgeCol]==null?"":(aoa[r]||[])[badgeCol]).trim():"";
       const badgeVal=(Object.prototype.hasOwnProperty.call(_xlBadgeOverrides,fileName)?_xlBadgeOverrides[fileName]:badgeRaw)||"";
@@ -6452,8 +6598,11 @@ function _planExcelImport(dept,nameOverrides){
           const dIdx=Number(dayIdx);
           // Out-of-range days are neither written nor counted as "already filled".
           if(!_inRange(_dayIdxDate(dIdx))){weekEntry.cellsOutOfRange++;outOfRangeDays.push(dIdx);return;}
-          if(existingForPerson[dayIdx]!=null){weekEntry.cellsSkippedExisting++;skippedDays.push(dIdx);}
-          else{
+          if(existingForPerson[dayIdx]!=null){
+            weekEntry.cellsSkippedExisting++;skippedDays.push(dIdx);
+            const stored=String(existingForPerson[dayIdx]),confirmed=String(cellsAll[dayIdx]);
+            if(stored.trim()!==confirmed.trim())plan.existingDifferences.push({wk,name:rosterName,day:dIdx,fileName,stored,confirmed});
+          }else{
             newCells[dayIdx]=cellsAll[dayIdx];weekEntry.cellsWritten++;
             workingAssignForWeek[rosterName]=workingAssignForWeek[rosterName]||{};
             workingAssignForWeek[rosterName][dayIdx]=cellsAll[dayIdx];
@@ -6592,7 +6741,7 @@ async function _xlAddToRoster(fileName){
   });
   if(near){
     const useIt=await uiConfirm('"'+fileName+'" looks like '+near+', already on the '+CFG[nearDept].label+' roster.\n\nMap it to them instead of adding a second record?','Map to them','Add new');
-    if(useIt){_xlNameOverrides[fileName]=near;previewExcelImport();return;}
+    if(useIt){_xlNameOverrides[fileName]=near;_xlNameOverrideDepts[fileName]=nearDept;previewExcelImport();return;}
   }
   const _deptsWithRoles=DEPT_KEYS.filter(d=>((CFG[d]||{}).roles||[]).length);
   if(!_deptsWithRoles.length){await uiAlert("No department has any roles defined yet, so a new person cannot be filed under one. Add a role in Settings first.");previewExcelImport();return;}
@@ -6652,7 +6801,7 @@ function _xlAddStaffCommit(fileName){
   if(!type)return fail("Choose an employment type.");
   if((D.staff||[]).some(x=>x.n===name)){
     // Already there: map to them rather than creating a duplicate.
-    _xlNameOverrides[fileName]=name;
+    _xlNameOverrides[fileName]=name;_xlNameOverrideDepts[fileName]=dept;
     _removeModalById("xlAddStaffModal");
     flashNote(name+" is already on the roster \u2014 mapped to them.");
     previewExcelImport();return;
@@ -6660,105 +6809,71 @@ function _xlAddStaffCommit(fileName){
   D.staff.push({n:name,role,type,employed:true});
   save("hotel_cfg",CFG);
   try{logChange("staff-add",name+" added to "+D.label+" from the Excel wizard ("+role+", "+type+")");}catch(e){_noteErr("_xlAddStaffCommit#1",e)}
-  _xlNameOverrides[fileName]=name;
+  _xlNameOverrides[fileName]=name;_xlNameOverrideDepts[fileName]=dept;
   _removeModalById("xlAddStaffModal");
   flashNote(name+" added to "+D.label+".");
   previewExcelImport();
 }
 
-function renderExcelUnmatchedNames(dept,unmatchedNames){
-  // Names mapped this session are listed too, so a mapping can be seen and undone.
-  const _mapped=Object.keys(_xlNameOverrides||{}).filter(k=>_xlNameOverrides[k]);
-  if((!unmatchedNames||!unmatchedNames.size)&&!_mapped.length)return "";
-  // Options come from every department's roster: a sheet may hold people from several departments.
-  const allStaffOpts=[];
+function _xlRosterMappingOptions(){
+  const out=[];let hidden=0;
   DEPT_KEYS.forEach(d=>{
-    ((CFG[d]||{}).staff||[]).forEach(st2=>{
-      if(st2&&st2.n)allStaffOpts.push({dept:d,name:st2.n,label:st2.n+"  \u00b7  "+((CFG[d]||{}).label||d)});
+    const groups=new Map();
+    ((CFG[d]||{}).staff||[]).forEach(st=>{if(!st||!st.n)return;const base=_xlGeneratedRepairBase(st.n),k=base.toLowerCase();if(!groups.has(k))groups.set(k,[]);groups.get(k).push(st);});
+    groups.forEach(rows=>{
+      const base=_xlGeneratedRepairBase(rows[0].n),canonical=rows.find(st=>st.n===base);
+      if(canonical&&rows.some(st=>st.n!==base&&/(?:\s+\[\d+\])+\s*$/.test(st.n))){
+        hidden+=rows.length-1;out.push({dept:d,name:canonical.n,hidden:rows.length-1});
+      }else rows.forEach(st=>out.push({dept:d,name:st.n,hidden:0}));
     });
   });
-  allStaffOpts.sort((a,b)=>a.name<b.name?-1:(a.name>b.name?1:(a.dept<b.dept?-1:1)));
-  // Also offers people remembered on this device (PCV_DIRECTORY) who are on no roster.
+  out.forEach(o=>{o.label=_xlDisplayNameText(o.name)+"  ·  "+((CFG[o.dept]||{}).label||o.dept)+(o.hidden?" ("+o.hidden+" probable database duplicate"+(o.hidden===1?"":"s")+" hidden)":"");});
+  out.sort((a,b)=>a.label.localeCompare(b.label));
+  return {rows:out,hidden};
+}
+function renderExcelUnmatchedNames(dept,unmatchedNames,plan){
+  const _mappingRows=plan&&plan.nameMappings instanceof Map?Array.from(plan.nameMappings.values()):[];
+  const _manualKeys=Object.keys(_xlNameOverrides||{});
+  if((!unmatchedNames||!unmatchedNames.size)&&!_mappingRows.length&&!_manualKeys.length)return "";
+  const _rosterOptions=_xlRosterMappingOptions(),allStaffOpts=_rosterOptions.rows;
   const _rememberedOpts=[];
   try{
-    const _rememberedSeen=new Set(allStaffOpts.map(o=>o.name));
-    Object.values(PCV_DIRECTORY||{}).forEach(v=>{
-      if(!v||!v.name||_rememberedSeen.has(v.name))return;
-      _rememberedSeen.add(v.name);
-      _rememberedOpts.push({dept:v.dept||"",name:v.name,
-        label:v.name+(v.dept?("  \u00b7  "+((CFG[v.dept]||{}).label||v.dept)+" (remembered)"):"  \u00b7  remembered, no roster")});
-    });
-    _rememberedOpts.sort((a,b)=>a.name<b.name?-1:(a.name>b.name?1:0));
+    const seen=new Set(allStaffOpts.map(o=>(o.dept||"")+"|"+o.name));
+    Object.values(PCV_DIRECTORY||{}).forEach(v=>{const k=(v&&v.dept||"")+"|"+(v&&v.name||"");if(!v||!v.name||seen.has(k))return;seen.add(k);_rememberedOpts.push({dept:v.dept||"",name:v.name,label:_xlDisplayNameText(v.name)+(v.dept?("  ·  "+((CFG[v.dept]||{}).label||v.dept)+" (remembered)"):"  ·  remembered, no roster")});});
   }catch(e){_noteErr("renderExcelUnmatchedNames#1",e)}
-  // Also offers canonical names chosen via "Merge duplicate names" that are on no roster and not remembered.
   const _mergedOpts=[];
   try{
-    const _mergedSeen=new Set(allStaffOpts.map(o=>o.name).concat(_rememberedOpts.map(o=>o.name)));
-    Object.keys(_pcvMergedAliases||{}).forEach(keepName=>{
-      if(!keepName||_mergedSeen.has(keepName))return;
-      _mergedSeen.add(keepName);
-      const _row=(_pcvRows||[]).find(r=>r.name===keepName);
-      const _d=(_row&&_row.dept)||_pcvFileDept||"";
-      _mergedOpts.push({dept:_d,name:keepName,
-        label:keepName+(_d?("  \u00b7  "+((CFG[_d]||{}).label||_d)+" (merged)"):"  \u00b7  merged this session")});
-    });
-    _mergedOpts.sort((a,b)=>a.name<b.name?-1:(a.name>b.name?1:0));
+    const seen=new Set(allStaffOpts.concat(_rememberedOpts).map(o=>o.name));
+    Object.keys(_pcvMergedAliases||{}).forEach(name=>{if(!name||seen.has(name))return;const row=(_pcvRows||[]).find(r=>r.name===name),d=(row&&row.dept)||_pcvFileDept||"";seen.add(name);_mergedOpts.push({dept:d,name,label:_xlDisplayNameText(name)+(d?("  ·  "+((CFG[d]||{}).label||d)+" (merged)"):"  ·  merged this session")});});
   }catch(e){_noteErr("renderExcelUnmatchedNames#2",e)}
-  const _fzWidths=[170];
-  const _colWidths=[..._fzWidths,90,230];
-  const _tableWidth=fzOffsets(_colWidths).total;
-  const _colgroup="<colgroup>"+_colWidths.map(w=>`<col style="width:${w}px">`).join("")+"</colgroup>";
-  const _h0=fzCellAttrs(_fzWidths,0);
-  // Mapped names stay in this table (with a tick) instead of moving to a separate list.
-  const _absorbedByMerge=new Set(Object.values(_pcvMergedAliases||{}).reduce((a,b)=>a.concat(b),[]));
-  const _entries=Array.from(unmatchedNames.entries()).filter(([fn])=>!_absorbedByMerge.has(fn));
-  // One "already has a row" set for both passes below, so a name is never skipped by both or added twice.
-  const _haveEntry=new Set(_entries.map(([fn])=>fn));
-  // Each canonical merged name gets its own entry in place of the spellings it absorbed.
-  Object.keys(_pcvMergedAliases||{}).forEach(keepName=>{
-    if(_haveEntry.has(keepName))return;
-    const absorbed=_pcvMergedAliases[keepName]||[];
-    // Day-cell count comes from whichever absorbed spelling had cells in the file.
-    let count=unmatchedNames.has(keepName)?unmatchedNames.get(keepName):0;
-    absorbed.forEach(nm=>{if(unmatchedNames.has(nm))count+=unmatchedNames.get(nm);});
-    _entries.push([keepName,count]);
-    _haveEntry.add(keepName);
-  });
-  Object.keys(_xlNameOverrides||{}).forEach(fn=>{
-    if(!_xlNameOverrides[fn])return;
-    if(_absorbedByMerge.has(fn))return;
-    if(_haveEntry.has(fn))return;
-    _entries.push([fn,0]);
-    _haveEntry.add(fn);
-  });
-  // Sorted by name, not by outstanding count: a resolved row must not jump away while being read.
-  const rows=_entries.sort((a,b)=>String(a[0]).localeCompare(String(b[0]))).map(([fileName,count])=>{
-    const curMap=_xlNameOverrides[fileName];
-    const fnEsc=jsArg(fileName);
-    // Roster, remembered and merged options form one list sorted by name.
-    const opts=`<option value="">Skip \u2014 don't import</option>`
-      +`<option value="__add__">Add to the roster\u2026</option>`
-      +allStaffOpts.concat(_rememberedOpts).concat(_mergedOpts)
-        .sort((a,b)=>a.name<b.name?-1:(a.name>b.name?1:0))
-        .map(o=>`<option value="${esc(o.dept)}|${esc(o.name)}" ${curMap===o.name?"selected":""}>${esc(o.label)}</option>`).join("");
-    const _c0=fzCellAttrs(_fzWidths,0,"#fff");
-    const _done=!!curMap;
-    // The frozen first column has its own opaque background, so it is tinted too; otherwise the row looks half-highlighted.
-    const _c0d=fzCellAttrs(_fzWidths,0,_done?"#f3faf5":"#fff");
-    return `<tr${_done?' style="background:#f3faf5"':''}><td class="small ${_c0d.cls}" style="text-align:left;${_c0d.style}">${esc(fileName)}${_done?' <span class="small" style="color:#2c7a4b">\u2713</span>':''}</td><td class="small" style="text-align:center">${count?nfmt(count):"\u2014"}</td><td><select class="sfield small" style="width:100%" data-fn="${esc(fileName).replace(/"/g,"&quot;")}" onchange="_xlSetNameOverride('${fnEsc}',this.value)">${opts}</select></td></tr>`;
+  const entries=new Map();
+  _mappingRows.forEach(m=>entries.set(m.fileName,Object.assign({},m)));
+  (unmatchedNames||new Map()).forEach((count,fileName)=>{if(!entries.has(fileName))entries.set(fileName,{fileName,sourceName:fileName,rosterName:"",dept:"",method:"unmatched"});});
+  _manualKeys.forEach(fileName=>{if(!entries.has(fileName))entries.set(fileName,{fileName,sourceName:fileName,rosterName:"",dept:"",method:"manual"});});
+  const choices=allStaffOpts.concat(_rememberedOpts,_mergedOpts).sort((a,b)=>a.label.localeCompare(b.label));
+  const rows=[...entries.values()].sort((a,b)=>a.fileName.localeCompare(b.fileName)).map(m=>{
+    const hasOverride=Object.prototype.hasOwnProperty.call(_xlNameOverrides||{},m.fileName);
+    const currentName=hasOverride?(_xlNameOverrides[m.fileName]||""):(m.rosterName||"");
+    const currentDept=hasOverride?((_xlNameOverrideDepts||{})[m.fileName]||dept):(m.dept||dept);
+    const method=hasOverride?(currentName?"manual":"manual skip"):(m.method||"unmatched");
+    const selectedSkip=hasOverride&&!currentName;
+    const options=`<option value="" ${selectedSkip?"selected":""}>Skip — don't import</option><option value="__add__">Add to the roster…</option>`
+      +choices.map(o=>`<option value="${esc(o.dept)}|${esc(o.name)}" ${(currentName===o.name&&currentDept===o.dept)?"selected":""}>${esc(o.label)}</option>`).join("");
+    const fnEsc=jsArg(m.fileName),done=!!currentName,deptText=done?((CFG[currentDept]||{}).label||currentDept):"—";
+    const c0=fzCellAttrs([180],0,done?"#f3faf5":"#fff");
+    return `<tr${done?' style="background:#f3faf5"':''}><td class="small ${c0.cls}" style="text-align:left;white-space:normal;overflow-wrap:anywhere;${c0.style}">${_xlDisplayNameHtml(m.fileName)}${done?' <span style="color:#2c7a4b">✓</span>':''}</td><td><div class="mrow" style="gap:4px;flex-wrap:nowrap"><select class="sfield small" style="min-width:220px;flex:1" data-fn="${esc(m.fileName).replace(/"/g,"&quot;")}" onchange="_xlSetNameOverride('${fnEsc}',this.value)">${options}</select>${hasOverride?`<button class="btn30 iconOnly" type="button" data-xl-import-action="unmap" data-fn="${esc(m.fileName).replace(/"/g,"&quot;")}" title="Undo manual mapping and restore automatic matching" aria-label="Undo manual mapping for ${esc(m.fileName)}">↶</button>`:""}</div></td><td class="small" style="text-align:left">${esc(deptText)}</td><td class="small" style="text-align:left">${esc(method)}</td></tr>`;
   }).join("");
-  // Mapped rows stay in the main table; there is no separate "mapped this session" list.
-  const _mappedHtml="";
-  if(!unmatchedNames||!unmatchedNames.size)return `<div style="margin-top:10px">${_mappedHtml}</div>`;
-  // dept may be "" (no department selected); the message then refers to the app's rosters in general.
-  const _deptLabel=(CFG[dept]&&CFG[dept].label)||"";
-  const _rosterPhrase=_deptLabel?("the "+esc(_deptLabel)+" roster"):"any roster";
-  // Count is merge-folded (_xlResolveMergedName()) so it matches _xlFilePeopleSummary() in the Import heading.
-  const _unmatchedResolvedCount=(()=>{const s=new Set();unmatchedNames.forEach((cnt,fn)=>{s.add(_xlResolveMergedName(fn));});return s.size;})();
-  return `<div style="margin-top:10px"><b style="color:#b30000">${_unmatchedResolvedCount} name(s) in the file didn't match anyone on ${_rosterPhrase}</b> — map each to the correct person below, or leave as Skip to exclude them from this import (shown by day-cell count, most-affected first):
-    <div class="tblwrap" id="xlUnmatchedNamesWrap" style="overflow:auto;max-height:220px;border:1px solid var(--line);border-radius:8px;margin-top:6px"><table style="table-layout:fixed;min-width:${_tableWidth}px;width:100%">${_colgroup}<thead><tr><th class="${_h0.cls}" style="${_h0.style}">Name in file</th><th title="How many day cells this name has a shift or code in">Entries</th><th>Maps to</th></tr></thead><tbody>${rows}</tbody></table></div>
-  ${_mappedHtml}</div>`;
+  const unresolved=new Set();(unmatchedNames||new Map()).forEach((count,fn)=>unresolved.add(_xlResolveMergedName(fn)));
+  const heading=unresolved.size?`<b style="color:#b30000">${unresolved.size} name(s) still need mapping or a deliberate Skip.</b> Review every automatic match below before importing.`:`<b style="color:#2c7a4b">All ${entries.size} file name(s) are mapped.</b> Review or change any row before importing; the undo button restores its automatic match.`;
+  const dupNote=_rosterOptions.hidden?`<div class="small" style="color:#8a6d00;margin-top:4px">${nfmt(_rosterOptions.hidden)} mechanically suffixed roster row(s) are hidden from this picker. The base records remain available; no live row was deleted.</div>`:"";
+  const widths=[180,300,90,110],tableWidth=fzOffsets(widths).total,h0=fzCellAttrs([180],0);
+  return `<div style="margin-top:10px">${heading}${dupNote}<div class="tblwrap" id="xlUnmatchedNamesWrap" style="overflow:auto;max-height:260px;border:1px solid var(--line);border-radius:8px;margin-top:6px"><table class="autoTable xlProblemTable" style="table-layout:fixed;min-width:${tableWidth}px;width:100%"><colgroup>${widths.map(w=>`<col style="width:${w}px">`).join("")}</colgroup><thead><tr><th class="${h0.cls}" style="${h0.style}">Name in file</th><th>Roster entry (change if needed)</th><th>Department</th><th>Matched by</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
+document.addEventListener("click",e=>{
+  const b=e.target&&e.target.closest?e.target.closest("button[data-xl-import-action]"):null;if(!b)return;
+  if(b.dataset.xlImportAction==="review-filled")_xlReviewAlreadyFilledDifferences();
+  else if(b.dataset.xlImportAction==="unmap")_xlUnmapName(b.dataset.fn||"");
+});
 // previewExcelImport() re-plans with the updated overrides, so a mapped name resolves immediately.
 function _xlUnmapName(fileName){
   try{
@@ -6767,16 +6882,21 @@ function _xlUnmapName(fileName){
     previewExcelImport();
   }catch(e){_noteErr("_xlUnmapName#1",e)}
 }
-function _xlSetNameOverride(fileName,rosterName){
+async function _xlSetNameOverride(fileName,rosterName){
   // "Add to the roster..." opens the add flow; it is not stored as a mapping.
   if(rosterName==="__add__"){_xlAddToRoster(fileName);return;}
-  // Undo snapshot is taken before the mapping changes. See _xlWizPushUndo().
-  _xlWizPushUndo();
   // Option value is "DEPT|Name", so a name can map to a roster in another department.
   let _mapDept="",_mapName=String(rosterName||"");
   const _bar=_mapName.indexOf("|");
   // `_bar>=0`, not `_bar>0`: remembered/merged options carry an empty dept ("|Name").
   if(_bar>=0){_mapDept=_mapName.slice(0,_bar);_mapName=_mapName.slice(_bar+1);}
+  const _selectedDept=(el("xlImportDept")||{}).value||"";
+  if(_mapName&&_mapDept&&_selectedDept&&_mapDept!==_selectedDept){
+    const ok=await uiConfirm("Map “"+fileName+"” to “"+_mapName+"” in "+((CFG[_mapDept]||{}).label||_mapDept)+"?\n\nThis crosses from the selected "+((CFG[_selectedDept]||{}).label||_selectedDept)+" roster. The app will not make this cross-department match unless you confirm it.","Map across departments","Keep current mapping");
+    if(!ok){setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);return;}
+  }
+  // Take the undo snapshot only after any cross-department confirmation succeeds.
+  _xlWizPushUndo();
   _xlNameOverrideDepts[fileName]=_mapDept;
   _xlNameOverrides[fileName]=_mapName||"";
   // A mapping on a canonical merged spelling also applies to every spelling it absorbed. See _xlPropagateMergeAliases().
@@ -6845,7 +6965,7 @@ function _xlSetNameOverride(fileName,rosterName){
 const _xlRecentScrollByContainerId={};
 function _xlMarkScrollActivity(e){
   try{
-    const _wrap=e.target&&e.target.closest?e.target.closest('[id="xlImportBody"],[id="xlUnmatchedNamesWrap"],[id="xlBadgeNumbersWrap"],[id="pcvIdTableWrap"]'):null;
+    const _wrap=e.target&&e.target.closest?e.target.closest('[id="xlImportBody"],[id="xlDataQualityWrap"],[id="xlUnmatchedNamesWrap"],[id="xlBadgeNumbersWrap"],[id="pcvIdTableWrap"]'):null;
     if(_wrap&&_wrap.id)_xlRecentScrollByContainerId[_wrap.id]=performance.now();
   }catch(err){_noteErr("_xlMarkScrollActivity#1",err)}
 }
@@ -6859,6 +6979,7 @@ function _xlRunPreviewAndRefreshPreservingScroll(){
   const _host=(function(){try{const b=el("xlImportBody");return b?b.closest(".modal"):null;}catch(e){return null;}})();
   const _outerY=_host?_host.scrollTop:0;
   const _outerX=_host?_host.scrollLeft:0;
+  const _dqPrev=el("xlDataQualityWrap"),_dqY=_dqPrev?_dqPrev.scrollTop:0,_dqX=_dqPrev?_dqPrev.scrollLeft:0;
   // Rebuilds preview and section summaries, then restores scroll and focus once from _xlCombinedRestore
   // (two independent restores made the tables jump left/top).
   _xlCombinedRestore={};
@@ -6868,6 +6989,7 @@ function _xlRunPreviewAndRefreshPreservingScroll(){
   requestAnimationFrame(()=>{
     // Each restore is skipped for a container the user is scrolling. See _xlWasRecentlyScrolledByUser().
     if(_host&&!_xlWasRecentlyScrolledByUser("xlImportBody")){_host.scrollTop=_outerY;_host.scrollLeft=_outerX;}
+    const _dqNow=el("xlDataQualityWrap");if(_dqNow&&!_xlWasRecentlyScrolledByUser("xlDataQualityWrap")){_dqNow.scrollTop=_dqY;_dqNow.scrollLeft=_dqX;}
     const _xlUnmatchedWrapNow=el("xlUnmatchedNamesWrap"),_xlBadgeWrapNow=el("xlBadgeNumbersWrap");
     if(_stash.xl){
       if(_xlUnmatchedWrapNow&&!_xlWasRecentlyScrolledByUser("xlUnmatchedNamesWrap")){_xlUnmatchedWrapNow.scrollTop=_stash.xl.unmatchedScrollY;_xlUnmatchedWrapNow.scrollLeft=_stash.xl.unmatchedScrollX;}
@@ -6900,6 +7022,15 @@ function _xlRunPreviewAndRefreshPreservingScroll(){
 }
 // ---- Data quality ----
 // Cells the parser could not settle, grouped by the exact text found.
+function _xlIssuesIgnoringOverrides(dept){
+  const savedOverrides=_xlCellOverrides,savedIssues=_xlLastIssues,savedBadges=_xlLastBadgeRows;
+  try{_xlCellOverrides={};return _planExcelImport(dept||"",_xlNameOverrides||{}).issues||[];}
+  finally{_xlCellOverrides=savedOverrides;_xlLastIssues=savedIssues;_xlLastBadgeRows=savedBadges;}
+}
+function _xlDecisionIssues(){
+  const scanned=_xlIssuesIgnoringOverrides((el("xlImportDept")||{}).value||"");
+  return scanned.length?scanned:(_xlLastIssues||[]);
+}
 function _xlGroupIssues(issues){
   const byRaw=new Map();
   (issues||[]).forEach(i=>{
@@ -6970,25 +7101,41 @@ function _xlAnyCellsRead(){
     });
   }catch(e){return false;}
 }
+// Planned non-working codes the scheduler already handles end to end. Unplanned absence codes are deliberately not
+// offered as a type of off, and OC is a working assignment rather than an off code.
+function _xlPlannedOffCodes(){return [...new Set(["OFF","R-OFF"].concat(typeof LEAVE_ONLY_CODES!=="undefined"?LEAVE_ONLY_CODES:[]))];}
+function _xlIssueCanChooseOffType(g){return !!g&&(g.code==="confirm_alias"||g.code==="confirm_off_marker")&&_xlPlannedOffCodes().includes(g.resolvedToken);}
+function _xlGroupDecision(g){
+  const values=g.keys.filter(k=>Object.prototype.hasOwnProperty.call(_xlCellOverrides,k)).map(k=>_xlCellOverrides[k]);
+  if(values.length!==g.keys.length||new Set(values).size!==1)return{decided:false,value:null,status:"unresolved"};
+  const value=values[0];return{decided:true,value,status:value===""?"skipped":"accepted"};
+}
 function renderExcelDataQuality(issues){
   const groups=_xlGroupIssues(issues);
   // No message when no cells were read: an all-clear would describe work not done.
   if(!groups.length)return _xlAnyCellsRead()
     ? '<div class="small" style="margin-top:10px;color:#2c9e5f">\u2713 No data-quality problems found \u2014 every shift cell parsed cleanly.</div>'
     : "";
-  const nFix=groups.filter(g=>g.severity!=="blocking").length,nBlock=groups.length-nFix;
+  const decisions=groups.map(g=>({g,d:_xlGroupDecision(g)})),unresolved=decisions.filter(x=>!x.d.decided),accepted=decisions.filter(x=>x.d.status==="accepted").length,skipped=decisions.filter(x=>x.d.status==="skipped").length;
+  const nFix=unresolved.filter(x=>x.g.severity!=="blocking").length,nBlock=unresolved.length-nFix;
   const rows=groups.map(g=>{
     const rawEsc=jsArg(g.raw);
-    const cur=_xlCellOverrides[g.keys[0]];
-    const chosen=(cur===undefined)?"__auto__":(cur===""?"__skip__":cur);
+    const _committedValues=g.keys.filter(k=>Object.prototype.hasOwnProperty.call(_xlCellOverrides,k)).map(k=>_xlCellOverrides[k]);
+    const _committed=(_committedValues.length===g.keys.length&&new Set(_committedValues).size===1)?_committedValues[0]:null;
+    const chosen=Object.prototype.hasOwnProperty.call(_xlPendingChoices,g.raw)?_xlPendingChoices[g.raw]:(_committed!==null?(_committed===""?"__skip__":_committed):((g.severity!=="blocking"&&g.resolvedToken)?g.resolvedToken:"__auto__"));
     const opts=[];
-    if(g.severity!=="blocking"&&g.resolvedToken)
-      opts.push(`<option value="__auto__" ${chosen==="__auto__"?"selected":""}>Use "${esc(g.resolvedToken)}" (suggested)</option>`);
-    (g.alternatives||[]).forEach(a=>{opts.push(`<option value="${esc(a)}" ${chosen===a?"selected":""}>Read it as "${esc(a)}"</option>`);});
-    opts.push(`<option value="__manual__">Type the correct value\u2026</option>`);
-    opts.push(`<option value="__skip__" ${chosen==="__skip__"?"selected":""}>Skip \u2014 leave these cells empty</option>`);
-    if(g.severity==="blocking"&&chosen==="__auto__")opts.unshift(`<option value="__auto__" selected disabled>Needs a decision</option>`);
-    const manualNote=(chosen!=="__auto__"&&chosen!=="__skip__"&&cur!==undefined)?`<div class="small" style="color:#2c9e5f;margin-top:3px">Using: ${esc(cur)}</div>`:"";
+    if(_xlIssueCanChooseOffType(g)){
+      _xlPlannedOffCodes().forEach(code=>opts.push(`<option value="${esc(code)}" ${chosen===code?"selected":""}>Use "${esc(code)}"${code===g.resolvedToken?" (suggested)":""}</option>`));
+    }else if(g.severity!=="blocking"&&g.resolvedToken){
+      opts.push(`<option value="${esc(g.resolvedToken)}" ${chosen===g.resolvedToken?"selected":""}>Use "${esc(g.resolvedToken)}" (suggested)</option>`);
+    }
+    if(chosen!=="__auto__"&&chosen!=="__skip__"&&chosen!=="__manual__"&&!opts.some(x=>x.indexOf(`value="${esc(chosen)}"`)>=0))opts.push(`<option value="${esc(chosen)}" selected>Use "${esc(chosen)}" (selected)</option>`);
+    if(chosen!=="__auto__"&&chosen!=="__skip__"&&chosen!=="__manual__"&&!opts.some(x=>x.indexOf(`value="${esc(chosen)}"`)>=0))opts.push(`<option value="${esc(chosen)}" selected>Use "${esc(chosen)}" (selected)</option>`);
+    if(chosen!=="__auto__"&&chosen!=="__skip__"&&chosen!=="__manual__"&&!opts.some(x=>x.indexOf(`value="${esc(chosen)}"`)>=0))opts.push(`<option value="${esc(chosen)}" selected>Use "${esc(chosen)}" (selected)</option>`);
+    opts.push(`<option value="__manual__">Type the correct value…</option>`);
+    opts.push(`<option value="__skip__" ${chosen==="__skip__"?"selected":""}>Skip — leave these cells empty</option>`);
+    if(chosen==="__auto__")opts.unshift(`<option value="__auto__" selected disabled>${g.severity==="blocking"?"Needs a decision":"Confirm a reading"}</option>`);
+    const manualError=_xlManualErrors[g.raw]?`<div class="small" style="color:#b30000;margin-top:3px">${esc(_xlManualErrors[g.raw])}</div>`:"";
     // "+N more" is clickable so hidden names can be shown.
     const _allNames=Array.from(g.names);
     // Sheet/cell references for this value.
@@ -7004,27 +7151,26 @@ function renderExcelDataQuality(issues){
       ? (g.sheetName?esc(g.sheetName)+"! ":"")+esc(_cellsShown)+_cellsMore
       : "";
     // The hidden remainder is a SPAN with its own leading comma, so it continues the line instead of starting a new one.
-    const who=_allNames.slice(0,3).map(esc).join(", ")
+    const who=_allNames.slice(0,3).map(n=>`<div>${_xlDisplayNameHtml(n)}</div>`).join("")
       +(g.names.size>3?(function(){
         const id="xlMoreN"+(_moreSeq++);
-        return `<a href="javascript:void(0)" onclick="_toggleMoreList('${id}',this)">&nbsp;+${g.names.size-3} more</a>`
-          // No space before the comma (see above).
-          +`<span id="${id}" hidden>,&nbsp;${_allNames.slice(3).map(esc).join(", ")}</span>`;
+        return `<div id="${id}" hidden>${_allNames.slice(3).map(n=>`<div>${_xlDisplayNameHtml(n)}</div>`).join("")}</div>`
+          +`<button type="button" class="linkBtn" data-action="more" data-more="+${g.names.size-3} more" aria-expanded="false" aria-controls="${id}" onclick="_toggleMoreList('${id}',this)">+${g.names.size-3} more</button>`;
       })():"");
     return `<tr>
       <td class="small ${fzCellAttrs([300],0,"#fff").cls}" style="text-align:left;white-space:normal;${fzCellAttrs([300],0,"#fff").style}"><code>${esc(g.raw)}</code><div class="small muted">${who}</div></td>
       <td class="small" style="text-align:left;white-space:normal;color:${g.severity==="blocking"?"#b30000":"#8a6d00"}">${esc(g.msg)}</td>
       <td class="small" style="text-align:center">${g.keys.length}${_cellRefs?`<div class="small muted" style="overflow-wrap:anywhere;font-weight:400;margin-top:2px;border-top:1px solid var(--line);padding-top:2px">${_cellRefs}</div>`:""}</td>
       <td>${_xlManualFor===g.raw
-        ? `<input id="xlManualInput" class="sfield small" style="width:100%" value="${esc(g.suggestion||g.raw)}"
-             placeholder="E.g. 7A-3:30P, or a code such as OFF" title="A shift (7A-3:30P or 08:00-16:30) or a code (OFF, PTO, R-OFF). Enter to apply, Escape to cancel."
-             onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur();}else if(event.key==='Escape'){event.preventDefault();_xlCancelManual();}"
-             onblur="_xlCommitManual('${rawEsc}',this.value)">`
-        : `<select class="sfield small" style="width:100%" onchange="_xlSetCellOverride('${rawEsc}',this.value)">${opts.join("")}</select>${manualNote}`}</td></tr>`;
+        ? `<div class="mrow" style="gap:4px;align-items:center;flex-wrap:nowrap"><input id="xlManualInput" data-xl-action="manual-input" data-raw="${esc(g.raw)}" class="sfield small" style="min-width:150px;flex:1" value="${esc(Object.prototype.hasOwnProperty.call(_xlManualDrafts,g.raw)?_xlManualDrafts[g.raw]:(g.suggestion||g.raw))}"
+             placeholder="E.g. 07:00-12:00, 16:30-20:30" title="One shift, a split shift, or a code. Enter or leaving the field validates and applies it; Escape cancels."
+             >
+             <button class="btn30 iconOnly" type="button" data-xl-action="manual-cancel" data-raw="${esc(g.raw)}" title="Cancel typing" aria-label="Cancel typing">×</button></div>${manualError}`
+        : `<div class="mrow" style="gap:4px;align-items:center;flex-wrap:nowrap"><select class="sfield small" style="min-width:150px;flex:1" onchange="_xlSetCellOverride('${rawEsc}',this.value)">${opts.join("")}</select>${_committed!==null?`<button class="btn30 iconOnly" type="button" data-xl-action="choice-reset" data-raw="${esc(g.raw)}" title="Undo this decision" aria-label="Undo this decision">↶</button>`:""}</div>`}</td></tr>`;
   }).join("");
   return `<div style="margin-top:12px">
-    <b>Data quality \u2014 ${groups.length} value(s) need a decision</b>
-    <span class="small muted">(${nBlock} cannot be read at all, ${nFix} have a suggested reading)</span>
+    <b>Data quality \u2014 ${unresolved.length} value(s) need a decision</b>
+    <span class="small muted">(${accepted} accepted${skipped?`, ${skipped} skipped`:""}${unresolved.length?`; ${nBlock} cannot be read at all, ${nFix} have a suggested reading awaiting confirmation`:"; all decisions complete"})</span>
     <div class="small muted" style="margin:4px 0 6px">One decision applies to every cell containing the same text. Anything left on <i>Skip</i> is simply not imported \u2014 the rest of that person's week still comes through.</div>
     <!-- Was class="mini" (24px, see that class's own declaration), a visibly shorter height than every OTHER button
        in this app's own established convention (.btn30, 30px, matching .sfield inputs/selects too — see .mini's
@@ -7039,43 +7185,70 @@ function renderExcelDataQuality(issues){
        gap:6px, the same convention every other button group in this app already uses), which provides a real,
        consistent gap in BOTH directions regardless of whether the buttons end up on one line or two. -->
     <div class="mrow btnRowGap">
-      ${nFix?`<button class="btn30" style="font-size:12px" onclick="_xlAcceptAllSuggestions()">Accept all ${nFix} suggested reading(s)</button>`:""}
-      ${groups.length?`<button class="btn30" style="font-size:12px" onclick="_xlSkipAllIssues()">Skip all ${groups.length}</button>`:""}
+      ${nFix?`<button class="btn30" style="font-size:12px" data-xl-action="accept-all">Accept remaining suggested readings (${nFix})</button>`:""}
+      ${unresolved.length?`<button class="btn30" style="font-size:12px" onclick="_xlSkipAllIssues()">Skip unresolved ${unresolved.length}</button>`:""}
     </div>
-    <div class="tblwrap" style="overflow:auto;max-height:260px;border:1px solid var(--line);border-radius:8px;margin-top:6px">
+    <div class="tblwrap" id="xlDataQualityWrap" style="overflow:auto;max-height:260px;border:1px solid var(--line);border-radius:8px;margin-top:6px">
     <table class="autoTable xlProblemTable" style="min-width:${fzOffsets([300,230,120,230]).total}px;width:100%;table-layout:fixed">
       <colgroup>${[300,230,120,230].map(w=>`<col style="width:${w}px">`).join("")}</colgroup>
       <thead><tr><th class="${fzCellAttrs([300],0).cls}" style="${fzCellAttrs([300],0).style}">In the file</th><th>Problem</th><th>Cells</th><th>What to do</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 async function _xlSetCellOverride(raw,choice){
-  const groups=_xlGroupIssues(_xlLastIssues);
+  const groups=_xlGroupIssues(_xlDecisionIssues());
   const g=groups.find(x=>x.raw===raw);if(!g)return;
   if(choice==="__manual__"){
     // "Type a value" opens an inline box in the row (like the converter), not a stacked prompt.
-    _xlManualFor=raw;
-    // Defer the rebuild until the select's pointer/click sequence has finished. Replacing the row during
-    // mousedown/change made a fast click land in the row above or below.
-    setTimeout(()=>{previewExcelImport();const b=document.getElementById("xlManualInput");if(b){b.focus();b.select();}},0);
+    _xlManualFor=raw;delete _xlPendingChoices[raw];
+    if(!Object.prototype.hasOwnProperty.call(_xlManualDrafts,raw))_xlManualDrafts[raw]=g.suggestion||g.raw;
+    // Data quality is outside #xlImportResult, so the shared refresh must rebuild it. Calling previewExcelImport()
+    // alone redraws only the Import section and leaves this row as a select, making the choice appear to do nothing.
+    // Defer until the select's pointer/click sequence has finished so a fast click cannot land in an adjacent row.
+    setTimeout(()=>{_xlRunPreviewAndRefreshPreservingScroll();requestAnimationFrame(()=>{const b=document.getElementById("xlManualInput");if(b){b.focus({preventScroll:true});b.select();}});},0);
     return;
   }
-  _xlManualFor=null;
-  if(choice==="__never__"){}else if(choice==="__skip__"){g.keys.forEach(k=>{_xlCellOverrides[k]="";});}
-  else if(choice==="__auto__"){g.keys.forEach(k=>{delete _xlCellOverrides[k];});}
-  else{g.keys.forEach(k=>{_xlCellOverrides[k]=choice;});}
-  previewExcelImport();
+  if(choice==="__never__"||choice==="__auto__")return;
+  _xlWizPushUndo();
+  if(choice==="__skip__")g.keys.forEach(k=>{_xlCellOverrides[k]="";});
+  else g.keys.forEach(k=>{_xlCellOverrides[k]=choice;});
+  delete _xlPendingChoices[raw];delete _xlManualDrafts[raw];delete _xlManualErrors[raw];
+  setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);
 }
 // Value being retyped inline, if any. Mirrors _pcvManualFor.
 let _xlManualFor=null;
-function _xlCommitManual(raw,v){
-  const typed=String(v==null?"":v).trim();
-  _xlManualFor=null;
-  if(typed===""){setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);return;} // empty = leave unchanged
-  const g=_xlGroupIssues(_xlLastIssues).find(x=>x.raw===raw);
-  if(g)g.keys.forEach(k=>{_xlCellOverrides[k]=typed;});
-  // Blur happens inside the browser's pointer sequence. Rebuild after the click has reached its intended field.
+let _xlManualErrors={};
+function _xlRememberManualDraft(raw,v){_xlManualDrafts[raw]=String(v==null?"":v);if(_xlManualErrors[raw])delete _xlManualErrors[raw];}
+function _xlConfirmCellOverride(raw){
+  const g=_xlGroupIssues(_xlDecisionIssues()).find(x=>x.raw===raw);if(!g)return;
+  if(!Object.prototype.hasOwnProperty.call(_xlPendingChoices,raw))return;
+  const choice=_xlPendingChoices[raw];
+  if(choice==="__skip__")g.keys.forEach(k=>{_xlCellOverrides[k]="";});
+  else g.keys.forEach(k=>{_xlCellOverrides[k]=choice;});
+  delete _xlPendingChoices[raw];delete _xlManualDrafts[raw];delete _xlManualErrors[raw];
   setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);
 }
-function _xlCancelManual(){_xlManualFor=null;setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);}
+function _xlCancelPendingOverride(raw){const g=_xlGroupIssues(_xlDecisionIssues()).find(x=>x.raw===raw);if(g){_xlWizPushUndo();g.keys.forEach(k=>delete _xlCellOverrides[k]);}delete _xlPendingChoices[raw];setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);}
+function _xlCommitManual(raw,v){
+  const typed=String(v==null?"":v).trim();_xlManualDrafts[raw]=String(v==null?"":v);
+  if(typed===""){_xlManualFor=raw;_xlManualErrors[raw]="Enter a value, or choose Cancel.";setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);return;}
+  const parsed=_xlBuildDayValue(typed,null),blocking=(parsed.issues||[]).filter(i=>i.severity==="blocking"||i.code==="unknown_code");
+  if(!parsed.token||blocking.length){
+    _xlManualFor=raw;_xlManualErrors[raw]=blocking.map(i=>i.msg).join(" ")||"That value is not a readable shift or code.";
+    setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);return;
+  }
+  _xlManualFor=null;delete _xlManualErrors[raw];delete _xlManualDrafts[raw];delete _xlPendingChoices[raw];
+  const g=_xlGroupIssues(_xlDecisionIssues()).find(x=>x.raw===raw);
+  if(g){_xlWizPushUndo();g.keys.forEach(k=>{_xlCellOverrides[k]=parsed.token;});}
+  // Apply/Enter is explicit confirmation. Rebuild after the button/key event has finished.
+  setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);
+}
+function _xlCancelManual(raw){raw=raw||_xlManualFor;if(raw){delete _xlManualErrors[raw];delete _xlManualDrafts[raw];delete _xlPendingChoices[raw];}_xlManualFor=null;setTimeout(()=>_xlRunPreviewAndRefreshPreservingScroll(),0);}
+// The Data quality table is rebuilt often, so one delegated listener handles its new controls without growing the
+// generated page's legacy inline-handler count.
+document.addEventListener("input",e=>{const t=e.target;if(t&&t.matches&&t.matches('[data-xl-action="manual-input"]'))_xlRememberManualDraft(t.dataset.raw,t.value);});
+document.addEventListener("change",e=>{const t=e.target;if(t&&t.matches&&t.matches('[data-xl-action="manual-input"]'))_xlCommitManual(t.dataset.raw,t.value);});
+document.addEventListener("keydown",e=>{const t=e.target;if(!t||!t.matches||!t.matches('[data-xl-action="manual-input"]'))return;if(e.key==="Enter"){e.preventDefault();_xlCommitManual(t.dataset.raw,t.value);}else if(e.key==="Escape"){e.preventDefault();_xlCancelManual(t.dataset.raw);}});
+document.addEventListener("mousedown",e=>{const b=e.target&&e.target.closest?e.target.closest('button[data-xl-action="manual-cancel"]'):null;if(b&&b.closest("#xlDataQuality"))e.preventDefault();});
+document.addEventListener("click",e=>{const b=e.target&&e.target.closest?e.target.closest("button[data-xl-action]"):null;if(!b||!b.closest("#xlDataQuality"))return;const raw=b.dataset.raw,action=b.dataset.xlAction;if(action==="manual-cancel")_xlCancelManual(raw);else if(action==="choice-reset")_xlCancelPendingOverride(raw);else if(action==="accept-all")_xlAcceptAllSuggestions();});
 // Select or clear every sheet at once (workbooks can have 36 tabs).
 function _xlSyncDateRangeToSelection(){
   try{
@@ -7148,12 +7321,13 @@ function _showMoreList(i){
 }
 function _registerMoreList(title,items){_moreLists.push({title,items});return _moreLists.length-1;}
 function _xlAcceptAllSuggestions(){
-  _xlGroupIssues(_xlLastIssues).forEach(g=>{if(g.severity!=="blocking"&&g.resolvedToken)g.keys.forEach(k=>{delete _xlCellOverrides[k];});});
-  previewExcelImport();flashNote("Suggested readings accepted \u2014 preview updated.");
+  const groups=_xlGroupIssues(_xlDecisionIssues());let n=0;_xlWizPushUndo();
+  groups.forEach(g=>{if(!_xlGroupDecision(g).decided&&g.severity!=="blocking"&&g.resolvedToken){g.keys.forEach(k=>{_xlCellOverrides[k]=g.resolvedToken;});n++;}});
+  _xlRunPreviewAndRefreshPreservingScroll();flashNote(n+" suggested reading"+(n===1?"":"s")+" accepted. Every row remains available to change or undo.");
 }
 function _xlSkipAllIssues(){
-  _xlGroupIssues(_xlLastIssues).forEach(g=>g.keys.forEach(k=>{_xlCellOverrides[k]="";}));
-  previewExcelImport();flashNote("All flagged cells will be skipped.");
+  const groups=_xlGroupIssues(_xlDecisionIssues()),open=groups.filter(g=>!_xlGroupDecision(g).decided);_xlWizPushUndo();open.forEach(g=>g.keys.forEach(k=>{_xlCellOverrides[k]="";}));
+  _xlRunPreviewAndRefreshPreservingScroll();flashNote(open.length+" unresolved value"+(open.length===1?"":"s")+" will be skipped. Earlier decisions were kept; every row remains available to change or undo.");
 }
 // ---- Employee / badge numbers ----
 // Lists staff rows whose number is blank in the file, duplicated, or in conflict with the roster.
@@ -7293,11 +7467,11 @@ function _xlPreviewNoDept(skipOuterModalRestore){
   // Same merge-folded X/Y figure as the Import heading badge. See _xlFilePeopleSummary().
   const _sum=_xlFilePeopleSummary("");
   resultEl.innerHTML=`<div class="cfgrow" style="background:#eef3fb;border:1px solid #b7c8e6;border-radius:6px;padding:8px 10px">
-      <div class="small"><b>${nfmt(byName.size)}/${nfmt(_sum.totalCount)}</b> name(s) have worked shifts (${nfmt(shifts)} shift(s), ${nfmt(weeks)} week(s)) \u00b7 <b>${nfmt(_sum.matchedCount)}/${nfmt(_sum.totalCount)}</b> match a roster entry.<br>
-      Map a name below to import that person, or use <b>Convert to Paycom</b> to write a punch file.</div>
+      <div class="small"><b>${nfmt(byName.size)}/${nfmt(_sum.totalCount)}</b> name(s) have worked shifts (${nfmt(shifts)} shift(s), ${nfmt(weeks)} week(s)).<br>
+      No import department is selected, so automatic roster matching has not run. Select <b>Import into</b>, map a name below, or use <b>Convert to Paycom</b> to write a punch file.</div>
     </div>
     ${_xlLegendOnce()}
-    ${renderExcelUnmatchedNames("",plan.unmatchedNames)}
+    ${renderExcelUnmatchedNames("",plan.unmatchedNames,plan)}
     <!-- The per-week detail, which is what "Preview" is FOR. Without a department this showed only a summary
          and a mapping table, so pressing Preview rebuilt the identical view and appeared to do nothing. Only
          mapped people can be written, so only their weeks are shown. -->
@@ -7305,7 +7479,7 @@ function _xlPreviewNoDept(skipOuterModalRestore){
       const rows=(w.rows||[]).filter(r=>r&&r.name);
       if(!rows.length)return "";
       const label=w.weekStart.toLocaleDateString(APP_LOCALE)+" \u2013 "+new Date(w.weekStart.getTime()+6*86400000).toLocaleDateString(APP_LOCALE)+" ("+esc(w.sheetName)+")";
-      return `<details style="margin-top:6px"${i2===0?" open":""}><summary style="cursor:pointer"><b>${label}</b> \u2014 ${nfmt(w.cellsWritten||0)} cell(s) to write, ${nfmt(w.cellsSkippedExisting||0)} already filled</summary>
+      return `<details style="margin-top:6px"${i2===0?" open":""}><summary style="cursor:pointer"><b>${label}</b> \u2014 ${nfmt(w.cellsWritten||0)}/${nfmt((w.cellsWritten||0)+(w.cellsSkippedExisting||0))} schedule cell(s) to write; ${nfmt(w.cellsSkippedExisting||0)} already filled and left untouched</summary>
         ${_excelPreviewWeekTable(w)}</details>`;
     }).join(""):""}
     <!-- The same two buttons as the department path, both disabled, rather than a Convert button that only
@@ -7342,17 +7516,35 @@ function _xlPreviewNoDept(skipOuterModalRestore){
     });
   });
 }
+function _xlExistingDifferenceGroups(plan){
+  const by=new Map();(plan&&plan.existingDifferences||[]).forEach(x=>{const key=x.stored+"\u0000"+x.confirmed,g=by.get(key)||{raw:x.stored,suggestion:x.confirmed,parsed:{token:x.confirmed,issues:[]},occurrences:[]};g.occurrences.push({wk:x.wk,name:x.name,day:x.day});by.set(key,g);});return[...by.values()];
+}
+function _xlExistingDataNoticeHtml(plan,dept,workedPeople){
+  const toWrite=(plan.weeks||[]).reduce((n,w)=>n+(w.cellsWritten||0),0),filled=(plan.weeks||[]).reduce((n,w)=>n+(w.cellsSkippedExisting||0),0),groups=_xlExistingDifferenceGroups(plan),diffs=(plan.existingDifferences||[]).length;
+  if(!filled)return"";
+  const allFilled=!toWrite,lead=allFilled?`The file has worked shifts for <b>${nfmt(workedPeople)}</b> people, but all <b>${nfmt(filled)}</b> matched schedule cells already contain data. This importer never overwrites a filled cell, so nothing will be written.`:`<b>${nfmt(filled)}</b> matched schedule cells already contain data and will be left untouched; this importer writes only blank cells.`;
+  const review=(dept===DEPT_IDS.BAYVIEW_GUAM&&groups.length)?`<div style="margin-top:6px"><b>${nfmt(diffs)}</b> already-filled cell(s) are written differently from the confirmed file readings. <button class="btn30" type="button" data-xl-import-action="review-filled">Review replacement interpretations…</button></div>`:"";
+  const path=dept===DEPT_IDS.BAYVIEW_GUAM?`<div class="small muted" style="margin-top:4px">The broader cleanup remains available at Settings &gt; Backup &amp; versions &gt; Review BV GU stored values. Both paths ask before each interpretation and save a backup before changing anything.</div>`:"";
+  return `<div class="cfgrow" style="background:#fff6d6;border:1px solid #e0c060;border-radius:6px;padding:8px 10px;margin:6px 0"><div class="small">${lead}${review}${path}</div></div>`;
+}
+async function _xlReviewAlreadyFilledDifferences(){
+  const dept=(el("xlImportDept")||{}).value||"";if(dept!==DEPT_IDS.BAYVIEW_GUAM){await uiAlert("This targeted review is available for the BV GU import. Nothing was changed.");return;}
+  const plan=_planExcelImport(dept,_xlNameOverrides||{}),groups=_xlExistingDifferenceGroups(plan);if(!groups.length){await uiAlert("None of this file's already-filled cells differs from its confirmed reading. Nothing was changed.");return;}
+  if(typeof _reviewStoredScheduleValueGroups!=="function"){await uiAlert("The stored-value review is unavailable in this build. Nothing was changed.");return;}
+  await _reviewStoredScheduleValueGroups(dept,groups,{scopeLabel:"already-filled cells covered by this workbook",backupKey:"hotel_bvgu_import_replace_backup_v1",openReviewUpload:false});
+  _xlRunPreviewAndRefreshPreservingScroll();
+}
 // skipOuterModalRestore: called from _xlRunPreviewAndRefreshPreservingScroll(), which restores once for all sections.
 // Notes for an import that cannot write anything. With no sheet ticked the plan has no weeks, so the cause is the
 // sheet selection, not the names: saying "no name matches" there sent people to map names that already matched.
 function _xlNothingToImportNotes(plan,dept){
   if(!plan.weeks.length)return["No sheet is ticked, so there is nothing to import yet. Tick the sheets to import in the list above."];
   const matched=new Set();plan.weeks.forEach(w=>(w.rows||[]).forEach(r=>{if(r&&r.name)matched.add(r.name);}));
-  const anyShift=plan.weeks.some(w=>(w.rows||[]).some(r=>Object.keys(r.newCells||{}).length)
-                                  ||(w.unmatchedRows||[]).some(r=>Object.keys(r.newCells||{}).length));
-  const notes=[];
+  const worked=new Set();plan.weeks.forEach(w=>{(w.rows||[]).forEach(r=>Object.values(r.cellsAll||{}).some(v=>/^\d{2}:\d{2}-\d{2}:\d{2}/.test(v||""))&&worked.add(r.name));(w.unmatchedRows||[]).forEach(r=>Object.values(r.newCells||{}).some(v=>/^\d{2}:\d{2}-\d{2}:\d{2}/.test(v||""))&&worked.add(r.fileName));});
+  const writable=plan.weeks.reduce((n,w)=>n+(w.cellsWritten||0),0),filled=plan.weeks.reduce((n,w)=>n+(w.cellsSkippedExisting||0),0),notes=[];
   if(!matched.size)notes.push("No name in this file matches anyone on "+CFG[dept].label+"'s roster, so there is nothing to import. Map the names below, add them to the roster, or choose another department.");
-  if(!anyShift)notes.push("No worked shifts were read, so there is nothing to convert either \u2014 only codes such as OFF or PTO.");
+  if(!worked.size)notes.push("No worked shifts were read, so there is nothing to convert either — only codes such as OFF or PTO.");
+  else if(!writable&&filled)notes.push("Worked shifts were read correctly, but every matched schedule cell is already filled. Existing cells are never overwritten by the normal import.");
   return notes;
 }
 function _xlNothingToImportHtml(plan,dept){
@@ -7382,7 +7574,7 @@ function previewExcelImport(skipOuterModalRestore){
     const openAttr=i===0?" open":"";
     const label=w.weekStart.toLocaleDateString(APP_LOCALE)+" – "+new Date(w.weekStart.getTime()+6*86400000).toLocaleDateString(APP_LOCALE)+" ("+esc(w.sheetName)+")";
     const _outOfRangeNote=(w.cellsOutOfRange||w.demandOutOfRange)?(", "+(w.cellsOutOfRange+w.demandOutOfRange)+" outside requested range"):"";
-    return `<details style="margin-top:6px"${openAttr}><summary style="cursor:pointer"><b>${label}</b> — ${w.cellsWritten} cell(s) to write, ${w.cellsSkippedExisting} already filled, ${w.demandWritten} Demand field(s) to write, ${w.demandSkipped} Demand field(s) already filled${_outOfRangeNote}</summary>${_excelPreviewWeekTable(w)}</details>`;
+    return `<details style="margin-top:6px"${openAttr}><summary style="cursor:pointer"><b>${label}</b> — ${w.cellsWritten}/${w.cellsWritten+w.cellsSkippedExisting} schedule cell(s) to write; ${w.cellsSkippedExisting} already filled and left untouched, ${w.demandWritten} Demand field(s) to write, ${w.demandSkipped} Demand field(s) already filled${_outOfRangeNote}</summary>${_excelPreviewWeekTable(w)}</details>`;
   }).join("");
   // Overall line in the same shape as the Convert section; per-week blocks keep their own wording.
   _xlLegendReset();
@@ -7395,11 +7587,12 @@ function previewExcelImport(skipOuterModalRestore){
   const {byName}=_xlComputeWorkedShiftsByName(dept);
   resultEl.innerHTML=`<div style="font-weight:600;margin-bottom:4px">Preview — nothing has been imported yet</div>
     <div class="cfgrow" style="background:#eef3fb;border:1px solid #b7c8e6;border-radius:6px;padding:8px 10px;margin-bottom:6px">
-      <div class="small"><b>${nfmt(byName.size)}</b> person(s) with worked shifts · <b>${nfmt(_totMatched)}</b> name(s) matched the roster · <b>${nfmt(_totCells)}/${nfmt(_totCells+_totExisting)}</b> schedule cells to write</div>
+      <div class="small"><b>${nfmt(byName.size)}</b> person(s) with worked shifts in the file · <b>${nfmt(_totMatched)}</b> name(s) matched the roster · <b>${nfmt(_totCells)}/${nfmt(_totCells+_totExisting)}</b> schedule cells to write${_totExisting?` · <b>${nfmt(_totExisting)}</b> already filled and left untouched`:""}</div>
     </div>
+    ${_xlExistingDataNoticeHtml(plan,dept,byName.size)}
     <!-- Name mapping comes BEFORE the per-week previews: whether a week imports anything at all depends on
          these decisions, so reading the weeks first means reading a preview that the next control invalidates. -->
-    ${renderExcelUnmatchedNames(dept,plan.unmatchedNames)}
+    ${renderExcelUnmatchedNames(dept,plan.unmatchedNames,plan)}
     ${weekBlocks||"<div class='small muted'>No dated/checked weeks to preview — check at least one sheet with a valid Week starts date above.</div>"}
     <!-- Data quality is rendered ONCE, above both sections (see #xlDataQuality). Rendering it here as well
          put the same table on screen twice, with two "Skip all" buttons for one set of decisions. -->
@@ -7463,8 +7656,8 @@ function _xlComputeWorkedShiftsByName(dept){
   const _resolve=_xlResolveMergedName;
   plan.weeks.forEach(w=>{
     (w.rows||[]).forEach(r=>{
-      Object.keys(r.newCells||{}).forEach(di=>{
-        const tok=r.newCells[di];
+      Object.keys(r.cellsAll||{}).forEach(di=>{
+        const tok=r.cellsAll[di];
         if(!/^\d{2}:\d{2}-\d{2}:\d{2}/.test(tok||""))return;   // only real worked time becomes a punch
         const d=dayDateForWeek(w.wk,+di);
         const nm=_resolve(r.name);
@@ -7697,23 +7890,28 @@ async function runExcelImportMapped(){
       await uiAlert("None of the mapped names carries a department, so there is nowhere to write them.\n\nMap a name to somebody on a roster, or choose a department above.");
       return;
     }
-    const labels=depts.map(d=>(CFG[d]||{}).label||d).join(", ");
-    if(!(await uiConfirm("Import into "+labels+"?\n\nEach mapped person is written to the roster they belong to.","Import")))return;
-    const sel=el("xlImportDept");
-    const prev=sel?sel.value:"";
+    const lines=[];depts.sort().forEach(d=>{lines.push(((CFG[d]||{}).label||d)+":");byDept[d].slice().sort().forEach(fn=>lines.push("\u2022 "+_xlDisplayNameText(fn)+" \u2192 "+_xlDisplayNameText(_xlNameOverrides[fn])));});
+    if(!(await uiConfirm("Import these mapped people?\n\n"+lines.join("\n")+"\n\nOnly the people listed above will be written to those departments.","Import listed people")))return;
+    const sel=el("xlImportDept"),prev=sel?sel.value:"",tot={cellsWritten:0,cellsSkippedExisting:0,demandFieldsWritten:0,demandFieldsSkipped:0};
     for(const d of depts){
-      if(sel)sel.value=d;          // runExcelImport reads the selector
-      await runExcelImport(true);  // quiet: one summary at the end rather than one per department
+      if(sel)sel.value=d;
+      const names=byDept[d],subset={};names.forEach(fn=>{subset[fn]=_xlNameOverrides[fn];});
+      const r=await runExcelImport(true,{nameOverrides:subset,onlyFileNames:new Set(names)});if(r)Object.keys(tot).forEach(k=>{tot[k]+=Number(r[k]||0);});
     }
-    if(sel)sel.value=prev;
-    _xlDeptChanged();
+    if(sel)sel.value=prev;_xlDeptChanged();
+    const resultEl=el("xlImportResult");if(resultEl)resultEl.innerHTML=`<b>Mapped import complete.</b> ${nfmt(tot.cellsWritten)} schedule cell(s) written, ${nfmt(tot.cellsSkippedExisting)} left untouched, ${nfmt(tot.demandFieldsWritten)} Demand field(s) written, ${nfmt(tot.demandFieldsSkipped)} Demand field(s) left untouched.`;
   }catch(e){uiAlert("Could not import: "+(e&&e.message||e));}
 }
-async function runExcelImport(){
-  const dept=el("xlImportDept").value;
+async function runExcelImport(quiet,options){
+  options=options||{};const dept=el("xlImportDept").value;
   // No department chosen means this sheet belongs to a team this app does not track; only conversion applies.
   if(!dept){await uiAlert("No department is selected, so there is nothing in this app to import into.\n\nChoose a department above, or use Convert to Paycom.");return;}
-  const plan=_planExcelImport(dept,_xlNameOverrides);
+  const plan=_planExcelImport(dept,options.nameOverrides||_xlNameOverrides,options.onlyFileNames||null);
+  const unresolvedGroups=_xlGroupIssues(plan.issues||[]);
+  if(unresolvedGroups.length){
+    await uiAlert("Confirm or skip every Data quality value before importing.\n\n"+unresolvedGroups.length+" value(s) still need a decision. A suggestion is not imported until you select it.");
+    return;
+  }
   // Names matching nobody on the roster are skipped, and the confirmation says so.
   try{
     const _unmatched=[...(plan.unmatchedNames||new Map()).keys()].filter(Boolean);
@@ -7743,11 +7941,9 @@ async function runExcelImport(){
   if(r.strayOnesCleaned)msg+=` ${r.strayOnesCleaned} stray "1"-only cell(s) were ignored as known formatting artifacts, not written as a value.`;
   if(r.badgesFilled)msg+=` ${r.badgesFilled} employee number(s) were filled in on roster records that had none.`;
   if(r.badgeConflicts&&r.badgeConflicts.length)msg+=`<br><br><b style="color:#b30000">${r.badgeConflicts.length} employee number(s) were left blank because two people would have shared them</b> \u2014 an employee number has to identify one person, so none was written rather than the same one twice. Set them by hand in Settings \u2192 Staff roster:<br>${r.badgeConflicts.map(esc).join("<br>")}`;
-  const _unresolved=(plan.issues||[]).filter(i=>i.severity==="blocking"&&!Object.prototype.hasOwnProperty.call(_xlCellOverrides,i.key));
-  if(_unresolved.length)msg+=`<br><br><b style="color:#b30000">${_unresolved.length} cell(s) could not be read and were left empty</b> — open Preview and use the Data quality table to decide what each should be, then re-run.`;
   if(plan.unmatchedNames.size)msg+=`<br><br><b style="color:#b30000">${plan.unmatchedNames.size} name(s) in the file didn't match anyone in the current ${esc(CFG[dept].label)} roster and were NOT imported</b> (never auto-added/guessed) — use Preview above to map them to a roster name or skip them, or add them to the roster/fix the spelling in the file and re-run: ${Array.from(plan.unmatchedNames.keys()).map(esc).join(", ")}.`;
-  resultEl.innerHTML=msg;
-  render();
+  if(!quiet)resultEl.innerHTML=msg;
+  render();return r;
 }
 let DEMAND=load("hotel_demand",{});        // DEMAND[demandKey][dayIdx] = {occ,arr,dep,co,credits}; keyed by week, so HSK and FO share occ/arr/dep.
 function demandKeyFor(dept,wk){return demandStorageKeyForProperty(propertyKeyForDept(dept),wk);}
@@ -9276,15 +9472,15 @@ function _renderUndoSoon(){
   const run=()=>{_undoRenderSoonPending=false;const prev=_undoApplying;_undoApplying=true;try{render();}finally{_undoApplying=prev;}};
   if(typeof requestAnimationFrame==="function")requestAnimationFrame(run);else setTimeout(run,0);
 }
-var _wkSeen=null,_wkLocalChangeUntil=0;
+var _wkSeen=null,_wkLocalChangeUntil=0,_wkDriftOrigin="";
 function _checkWorkweekDrift(){
   try{
     const cur={};DEPT_KEYS.forEach(d=>{cur[d]=Number((CFG[d]||{}).weekStartDow??4);});
     if(_wkSeen&&Date.now()>_wkLocalChangeUntil){
-      const ch=DEPT_KEYS.filter(d=>_wkSeen[d]!==cur[d]).map(d=>((CFG[d]||{}).label||d)+": "+DOW_NAMES[_wkSeen[d]]+" \u2192 "+DOW_NAMES[cur[d]]);
-      if(ch.length)setTimeout(()=>{try{flashNote("The workweek start day changed without a change made here ("+ch.join("; ")+"). Week columns now follow it. Backup menu \u2192 Workweek check shows what live holds.");}catch(e){_noteErr("_checkWorkweekDrift#1",e)}},300);
+      const ch=DEPT_KEYS.filter(d=>_wkSeen[d]!==cur[d]).map(d=>((CFG[d]||{}).label||d)+" workweek start on this device: "+DOW_NAMES[_wkSeen[d]]+" \u2192 "+DOW_NAMES[cur[d]]);
+      if(ch.length){const origin=_wkDriftOrigin;setTimeout(()=>{try{flashNote((origin==="live"?"Downloaded from live; nothing was uploaded. ":"")+ch.join("; ")+". Week columns now follow the new start day. Backup & versions \u2192 Workweek check shows the stored history.");}catch(e){_noteErr("_checkWorkweekDrift#1",e)}},300);}
     }
-    _wkSeen=cur;
+    _wkSeen=cur;_wkDriftOrigin="";
   }catch(e){_noteErr("_checkWorkweekDrift#2",e)}
 }
 function render(){_checkWorkweekDrift();
@@ -13608,6 +13804,12 @@ function _heldBackWork(){
   if(_dirtyConfig){const base=_cfgSyncBase||_lastPulledAppConfig||{},cur=_cfgServerView(CFG);DEPT_KEYS.forEach(d=>{if(!sc.settings.has(d)&&!_sameValue(cur[d],base[d]))add(d);});}
   return{total,counts:cnt,labels:Object.keys(cnt),depts:[...depts]};
 }
+function _syncPauseDetails(){
+  if(_v23ReviewRequired)return{pauseLabel:"review cancelled",pauseDetail:"A review was cancelled. Open Settings > Review & Upload… to inspect the pending changes and continue; nothing is uploading while this review is paused.",pauseCode:"cancelled-review"};
+  if(!navigator.onLine)return{pauseLabel:"offline",pauseDetail:"This device is offline. Reconnect to the network, then retry sync.",pauseCode:"offline"};
+  if(SYNC_ERR)return{pauseLabel:"write needs review",pauseDetail:"A write or verification error left changes on this device. Open Settings > Review & Upload… or retry from the sync status.",pauseCode:"write-error"};
+  return{pauseLabel:"review needed",pauseDetail:"Changes on this device still need review. Open Settings > Review & Upload… to inspect and continue.",pauseCode:"pending-review"};
+}
 function _rawSyncState(){
   if(_connectUiPhase==="connecting")return {status:"connecting…",color:"#e0a800",action:"connecting"};
   if(!SUPABASE_CLIENT)return {status:"local",color:"#c7d0da",action:"connect"};
@@ -13620,14 +13822,14 @@ function _rawSyncState(){
     /* A latched push failure or required review clears only by a reviewed upload, so the header action is the review. */
     _needsReview=!!((_pushFailureLatched||_v23ReviewRequired)&&navigator.onLine);
   if(!_awaitingSyncChoice&&!_syncReviewPending&&!_reviewUploadInProgress&&!_blockedNow&&!(_comparisonMismatchCount>0)&&_hasLocalSyncWork()&&(_livePermissions||{}).loaded){const _hb=_heldBackWork();if(_hb.total)return {status:"review needed",color:"#e0a800",action:"review",mode:"held",held:true,updatesDelayed:_updatesDelayed,depts:_hb.depts,heldText:_hb.labels.map(l=>l+" ("+_hb.counts[l]+")").join(", ")};}
-  if(_awaitingSyncChoice||_syncReviewPending||_reviewUploadInProgress||_hasLocalSyncWork()||_comparisonMismatchCount>0)return {status:"review needed",color:"#e0a800",action:(_blockedNow&&!_needsReview&&!_awaitingSyncChoice&&!_syncReviewPending&&!_reviewUploadInProgress&&!(_comparisonMismatchCount>0))?"retry":"review",mode:"paused"};
-  if((SYNC_ERR&&!_receiveOnlyError)||!navigator.onLine)return {status:"review needed",color:"#e0a800",action:"retry",mode:"paused"};
+  if(_awaitingSyncChoice||_syncReviewPending||_reviewUploadInProgress||_hasLocalSyncWork()||_comparisonMismatchCount>0)return Object.assign({status:"review needed",color:"#e0a800",action:(_blockedNow&&!_needsReview&&!_awaitingSyncChoice&&!_syncReviewPending&&!_reviewUploadInProgress&&!(_comparisonMismatchCount>0))?"retry":"review",mode:"paused"},_syncPauseDetails());
+  if((SYNC_ERR&&!_receiveOnlyError)||!navigator.onLine)return Object.assign({status:"review needed",color:"#e0a800",action:"retry",mode:"paused"},_syncPauseDetails());
   if(_updatesDelayed)return {status:"review needed",color:"#e0a800",action:"updates",mode:"receiving",updatesDelayed:true};
   return {status:"connected",color:"#2c9e5f",action:"disconnect",mode:"healthy"};
 }
 /* Unlocked by a login live has not confirmed: edits stay on this device until the PIN is entered while connected. */
 function _deviceOnlyUnlock(){try{const m=EDITMEM&&EDITMEM[DEPT];if(!m||m===true||!SUPABASE_CLIENT)return false;if(m.livePin===true)return false;if(SUPA_USER&&supaCanEdit(DEPT))return false;return _sessionsCover(_livePinSessionList(),DEPT)?false:true;}catch(e){return false;}}
-function _applyHeaderSyncAction(s){const hc=el("headerConnect");if(!hc)return;if(s.action==="connecting"){hc.textContent="Cancel connect";hc.title="Stop connecting and keep every pending change on this device.";hc.onclick=cancelLocalToLive;}else if(s.action==="connect"){hc.textContent="Connect…";hc.title="Connect to the shared live copy — available even if Settings is hidden from view-only users";hc.onclick=headerConnectOrDisconnect;}else if(s.action==="livelogin"){hc.textContent="Local";hc.title="Click to log in live. Local changes stay on this device until the required department PINs are entered for live upload.";hc.onclick=()=>_reviewLoginOrReuse((s.depts&&s.depts.length)?s.depts:[DEPT]);}else if(s.action==="checkingpin"){hc.textContent="Checking PIN…";hc.title="Checking this PIN with the live server.";hc.onclick=null;}else if(s.action==="review"&&s.held){hc.textContent="Log in\u2026";hc.title="Changes in "+s.heldText+" are held on this device. Edits for departments already authorized on live continue to upload.";hc.onclick=()=>_reviewLoginOrReuse(s.depts);}else if(s.action==="review"){hc.textContent="Review & Upload…";hc.title="This device has changes that still need review. Nothing is sent until you choose.";hc.onclick=reviewAndUpload;}else if(s.action==="uploading"){hc.textContent="Uploading…";hc.title="A reviewed upload is in progress. Keep this tab open until it finishes.";hc.onclick=null;}else if(s.action==="syncing"){hc.textContent="Cancel review";hc.title="Stop this review before upload starts and keep pending changes on this device.";hc.onclick=cancelLocalToLive;}else if(s.action==="pushing"){hc.textContent="Syncing\u2026";hc.title="Sending your latest edits to the live copy.";hc.onclick=null;}else if(s.action==="retry"){hc.textContent="Syncing";hc.title="Click to retry. A write or network error needs review. Changes that did not reach live remain on this device.";hc.onclick=retrySyncNow;}else if(s.action==="updates"){hc.textContent="Syncing";hc.title="Click to retry. Edits are still sent live, but incoming updates are not currently verified. Retry the receive check without discarding local data.";hc.onclick=retrySyncNow;}else{hc.textContent="Disconnect";hc.title="This device is connected to the shared live copy. Disconnect returns it to local-only mode.";hc.onclick=headerConnectOrDisconnect;}hc.style.display="inline";}
+function _applyHeaderSyncAction(s){const hc=el("headerConnect");if(!hc)return;if(s.action==="connecting"){hc.textContent="Cancel connect";hc.title="Stop connecting and keep every pending change on this device.";hc.onclick=cancelLocalToLive;}else if(s.action==="connect"){hc.textContent="Connect…";hc.title="Connect to the shared live copy — available even if Settings is hidden from view-only users";hc.onclick=headerConnectOrDisconnect;}else if(s.action==="livelogin"){hc.textContent="Local";hc.title="Click to log in live. Local changes stay on this device until the required department PINs are entered for live upload.";hc.onclick=()=>_reviewLoginOrReuse((s.depts&&s.depts.length)?s.depts:[DEPT]);}else if(s.action==="checkingpin"){hc.textContent="Checking PIN…";hc.title="Checking this PIN with the live server.";hc.onclick=null;}else if(s.action==="review"&&s.held){hc.textContent="Log in\u2026";hc.title="Changes in "+s.heldText+" are held on this device. Edits for departments already authorized on live continue to upload.";hc.onclick=()=>_reviewLoginOrReuse(s.depts);}else if(s.action==="review"){hc.textContent="Review & Upload…";hc.title=s.pauseDetail||"This device has changes that still need review. Nothing is sent until you choose.";hc.onclick=reviewAndUpload;}else if(s.action==="uploading"){hc.textContent="Uploading…";hc.title="A reviewed upload is in progress. Keep this tab open until it finishes.";hc.onclick=null;}else if(s.action==="syncing"){hc.textContent="Cancel review";hc.title="Stop this review before upload starts and keep pending changes on this device.";hc.onclick=cancelLocalToLive;}else if(s.action==="pushing"){hc.textContent="Syncing\u2026";hc.title="Sending your latest edits to the live copy.";hc.onclick=null;}else if(s.action==="retry"){hc.textContent="Syncing";hc.title="Click to retry. A write or network error needs review. Changes that did not reach live remain on this device.";hc.onclick=retrySyncNow;}else if(s.action==="updates"){hc.textContent="Syncing";hc.title="Click to retry. Edits are still sent live, but incoming updates are not currently verified. Retry the receive check without discarding local data.";hc.onclick=retrySyncNow;}else{hc.textContent="Disconnect";hc.title="This device is connected to the shared live copy. Disconnect returns it to local-only mode.";hc.onclick=headerConnectOrDisconnect;}hc.style.display="inline";}
 var _pullWatchdogT=null;
 function _applySyncUiState(){try{if(_lastPullFailed&&SUPABASE_CLIENT&&!_pullRetryTimer&&!_pullInFlight&&!_pullWatchdogT&&!_hasLocalSyncWork())_pullWatchdogT=setTimeout(()=>{_pullWatchdogT=null;if(_lastPullFailed&&SUPABASE_CLIENT&&!_pullRetryTimer&&!_pullInFlight&&!_hasLocalSyncWork())_schedulePullRetry();},1500);}catch(e){_noteErr("_applySyncUiState#1",e)}const s=_resolvedSyncState();setStatus(s.status,s.color,s);_applyHeaderSyncAction(s);try{const hc=el("headerConnect"),ss=el("syncStatus");if(ss){ss.dataset.click=(hc&&typeof hc.onclick==="function")?"1":"0";ss.title=(s.heldText?"Held: "+s.heldText+". Other authorized departments remain live. ":"")+(s.updatesDelayed?"Edits are still sent live; incoming updates are delayed. ":"")+((hc&&hc.textContent)||"")+" (click)";}}catch(e){_noteErr("_applySyncUiState#2",e)}return s;}
 function _waitForScheduleSubscription(gen,timeoutMs){
@@ -13696,7 +13898,7 @@ function setStatus(txt,color,state){
   const _errText=[SYNC_ERR,REALTIME_RECEIVE_ERR].filter(Boolean).join(" | "),_showErr=_errText&&SUPABASE_CLIENT,_staleKey=SYNC_ERR&&SUPABASE_CLIENT&&!_savedConnectionMatchesCurrentDefault(),_displayTxt=(txt==="local"||/^login needed/i.test(txt))?"local":_capStatusLabel(txt);
   const _reconnecting=_displayTxt==="local"&&_connectRetryPending();
   if(state===undefined&&_displayTxt==="unsynced"){try{state=_resolvedSyncState();}catch(eS){_noteErr("setStatus#1",eS)}}
-  const _mode=state&&state.mode,_isHeld=_mode==="held",_heldBusy=_isHeld&&/^syncing/i.test(_displayTxt),_heldDelayed=_isHeld&&!_heldBusy&&!!state.updatesDelayed,_heldSettled=_isHeld&&!_heldBusy&&!_heldDelayed,_heldNames=_mode==="held"?((state.depts||[]).map(d=>deptLabel(d)).join(", ")||"Dept"):"",_detail=_isHeld?((_heldBusy||_heldDelayed)?_heldNames+" held"+(_heldDelayed?", updates delayed":""):""):_mode==="receiving"?"updates delayed":_mode==="paused"?"paused":"",_detailTip=_mode==="held"?"Changes for departments without live access are held on this device; edits for authorized departments continue to upload.":_mode==="receiving"?"Outgoing edits continue to upload, but incoming updates are stale or not verified.":_mode==="paused"?"New edits are staying on this device until the review, network, or write problem is resolved.":"";
+  const _mode=state&&state.mode,_isHeld=_mode==="held",_heldBusy=_isHeld&&/^syncing/i.test(_displayTxt),_heldDelayed=_isHeld&&!_heldBusy&&!!state.updatesDelayed,_heldSettled=_isHeld&&!_heldBusy&&!_heldDelayed,_heldNames=_mode==="held"?((state.depts||[]).map(d=>deptLabel(d)).join(", ")||"Dept"):"",_detail=_isHeld?((_heldBusy||_heldDelayed)?_heldNames+" held"+(_heldDelayed?", updates delayed":""):""):_mode==="receiving"?"updates delayed":_mode==="paused"?((state&&state.pauseLabel)||"paused"):"",_detailTip=_mode==="held"?"Changes for departments without live access are held on this device; edits for authorized departments continue to upload.":_mode==="receiving"?"Outgoing edits continue to upload, but incoming updates are stale or not verified.":_mode==="paused"?((state&&state.pauseDetail)||"New edits are staying on this device until the review, network, or write problem is resolved."):"";
   const _tip=_heldSettled?"Connected — "+_detailTip:/^syncing/i.test(txt)?"Syncing — checking this device against the live copy.":/^uploading/i.test(txt)?"Uploading — sending reviewed changes to the live copy.":/^checking pin/i.test(txt)?"Checking PIN — verifying with the live server.":_displayTxt==="local"?"Local — changes stay on this device. Click to "+(state&&state.action==="livelogin"?"log in for live upload.":"connect.")+(_reconnecting?" The last connect failed; this device is trying again by itself.":""):_displayTxt==="connected"?"Connected — everything is synced.":"Unsynced. Green, no ring: everything synced. Green with grey ring: authorized departments are synced and live, at least one department is held. Amber with green ring: edits go live, incoming updates are delayed. Amber, no ring: edits paused. Grey: local.";
   if(_heldSettled)color="#2c9e5f";/* The ring sits inside the 9px dot, so ringed states keep the same footprint. */ const _ringColor=_heldSettled?"#9aa5b1":(_mode==="receiving"||_heldDelayed)?"#2c9e5f":"",_liveRing=_ringColor?";box-sizing:border-box;border:1px solid "+_ringColor+";padding:1px;background-clip:content-box":"";el("syncStatus").innerHTML=`<span class="dot" data-sync-dot="${_heldSettled?"held":_displayTxt==="connected"?"synced":_displayTxt==="local"?"local":_mode||"transient"}" style="background:${color}${_liveRing}" ${_showErr?`title="${esc(_errText)}"`:""}></span><span title="${esc((_detail&&_detailTip?_detailTip+" ":"")+_tip)}">${_heldSettled?"Connected · "+esc(_heldNames)+" held":String(_displayTxt).charAt(0).toUpperCase()+String(_displayTxt).slice(1)+(_detail?" · "+esc(_detail):_reconnecting?" · reconnecting":"")}</span>${_showErr?` <span class="pill err" title="${esc(_errText)}${SYNC_ERR?"\n\nClick for recovery options. This error remains until a verified sync succeeds.":""}" ${SYNC_ERR?`onclick="event.stopPropagation();showUnsyncedHelp();"`:""}>Sync error ⚠</span>`:""}${_staleKey?` <a href="javascript:void(0)" class="small" style="color:#fff;text-decoration:underline" title="This device's saved connection info differs from this deployment's current default — the project key may have been rotated. Reconnecting only updates the connection info itself; no schedule/roster data is ever affected." onclick="event.stopPropagation();reconnectWithLatestDefault();">\u21bb</a>`:""}`;
   requestAnimationFrame(_syncTagRowAlign); // pills change .tag's width (.tag.wrappedRow); the app-mode dot mirrors this colour, decided only here
@@ -14328,12 +14530,15 @@ function analyzeCfgChanges(localDepts,liveDepts){
         }
       }
     });
-    // Coverage minimums, by role ---
+    // Coverage minimums compare the fields the scheduler sees. 0 and "0", or extra bookkeeping keys, are not differences.
     const locCov=loc.coverage||{};const liveCov=live.coverage||{};
+    const _covView=x=>x&&typeof x==="object"?{min:(x.min==null||x.min==="")?null:Number(x.min),per:String(x.per||"").trim().toLowerCase()}:null;
+    const _covSame=(a,b)=>{const x=_covView(a),y=_covView(b);return (!x&&!y)||!!x&&!!y&&Object.is(x.min,y.min)&&x.per===y.per;};
     new Set([...Object.keys(locCov),...Object.keys(liveCov)]).forEach(role=>{
       const l=locCov[role],r=liveCov[role];
-      if(!_sameValue(l,r)){
-        const line=`${deptLabel} coverage minimum — ${role}: local ${l?l.min+" per "+l.per:"none"} · live ${r?r.min+" per "+r.per:"none"}`;
+      if(!_covSame(l,r)){
+        const lv=_covView(l),rv=_covView(r),why=[];if(!lv||!rv)why.push("one side is not set");else{if(!Object.is(lv.min,rv.min))why.push("minimum differs");if(lv.per!==rv.per)why.push("period differs");}
+        const line=`${deptLabel} coverage minimum — ${role}: local ${l?l.min+" per "+l.per:"none"} · live ${r?r.min+" per "+r.per:"none"} (${why.join("; ")})`;
         changes.push(line);if(r)conflicts.push(line);
       }
     });
@@ -14519,7 +14724,7 @@ function renderAwayChangesBadge(){
   const el2=el("awayChangesBadge");if(!el2)return;
   const prepared=_preparedAwayChanges();
   if(_awayChangesDismissed||!prepared.length){el2.innerHTML="";requestAnimationFrame(_syncTagRowAlign);return;}
-  el2.innerHTML=`<span class="pill" style="background:#fde9c8;color:#7a4b00;cursor:pointer;margin-left:4px" onclick="toggleAwayChangesPanel(event)" title="Differences received from the live copy since this tab established its sync baseline. This is not a pending-upload count.">${nfmt(prepared.length)} update${prepared.length===1?"":"s"} ▾</span>`;
+  el2.innerHTML=`<span class="pill" style="background:#fde9c8;color:#7a4b00;cursor:pointer;margin-left:4px" onclick="toggleAwayChangesPanel(event)" title="Live-copy differences received since this tab established its sync baseline. This is history, not pending uploads and not the reason sync is paused.">${nfmt(prepared.length)} live update${prepared.length===1?"":"s"} ▾</span>`;
   requestAnimationFrame(_syncTagRowAlign); // changes .tag's width (.tag.wrappedRow)
 }
 function _awayChangesPanelBodyHtml(){
@@ -15443,7 +15648,7 @@ function _reviewAccessLabel(scope,changes,leaves){
 function _filterReviewByAccess(changes,conflicts,scope,leaves){
   const cf=new Set(conflicts||[]),keep=[],drop=[],labels=new Set(),eligibleCfg=[],cnt={},dkeys=new Set(),reqs=new Map();
   const addReq=(key,label,depts)=>{if(!reqs.has(key))reqs.set(key,{key,label,depts:(depts||[]).slice()});};
-  (changes||[]).forEach(line=>{const S=_reviewSectionForLine(line);if(_reviewLineAllowed(line,scope,leaves)){keep.push(line);if(S&&_isCfgSecKey(S.k)&&S.k!=="liveOnly")eligibleCfg.push(line);return;}drop.push(line);
+  (changes||[]).forEach(line=>{const S=_reviewSectionForLine(line);if(S&&S.info){keep.push(line);return;}if(_reviewLineAllowed(line,scope,leaves)){keep.push(line);if(S&&_isCfgSecKey(S.k)&&S.k!=="liveOnly")eligibleCfg.push(line);return;}drop.push(line);
     if(S&&S.k==="demand"){const x=_demandDiffInfo(line),d=x&&x.owner,L=d?deptLabel(d):"Demand";labels.add(L);cnt[L]=(cnt[L]||0)+1;if(d){dkeys.add(d);addReq(d,L,[d]);}return;}
     const ds=_diffLineDepts(line,leaves);if(ds.length)ds.forEach(d=>{const L=deptLabel(d);labels.add(L);cnt[L]=(cnt[L]||0)+1;dkeys.add(d);addReq(d,L,[d]);});else{const L=_categorizeConflictLine(line);labels.add(L);cnt[L]=(cnt[L]||0)+1;}
   });
@@ -15668,7 +15873,8 @@ function _showBackupItemReview(plan){return new Promise(res=>{
   bg.addEventListener("mousedown",e=>{if(e.target===bg)done(null);});
   _wireModalKeys(bg,()=>done(null),()=>{const a=document.activeElement;if(a&&a.tagName==="INPUT"&&a.type==="date"){a.blur();return;}okClick();});
 });}
-function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,safety,noPending,hasPendingLocalWork,accessNote,accessScope){
+function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,safety,noPending,hasPendingLocalWork,accessNote,accessScope,liveOnlyKeptCount){
+  liveOnlyKeptCount=Math.max(0,Number(liveOnlyKeptCount)||0);
   const _rawChanges=changes.slice(),_rawConflicts=conflicts.slice(),_lineIds=new Map(),_lineById={};_rawChanges.forEach((x,i)=>{const id="u"+i;_lineIds.set(x,id);_lineById[id]=x;});
   const _selectedDiffLines=new Set(noPending?[]:_rawChanges.filter(x=>_rawConflicts.indexOf(x)<0).map(x=>_lineIds.get(x)));
   {const _c=_collapseScheduleLines(changes,conflicts);changes=_c.changes;conflicts=_c.conflicts;}
@@ -15732,6 +15938,7 @@ function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,
       <div id="ucBody">
       ${safetyBlock}
       ${accessNote?`<div style="border:1px solid #e0c060;background:#fff6d6;border-radius:6px;padding:7px 9px;margin-bottom:8px" class="small">${esc(accessNote)}</div>`:""}
+      ${liveOnlyKeptCount?`<div style="border:1px solid #b7c8e6;background:#eef3fb;border-radius:6px;padding:7px 9px;margin-bottom:8px" class="small"><b>${nfmt(liveOnlyKeptCount)} live-only ${liveOnlyKeptCount===1?"value":"values"} are kept.</b> They are not local changes, are not uploaded, and will be copied to this device after the review.</div>`:""}
       ${firstSyncNote}
       <div class="small muted" style="margin-bottom:6px">Select the sections to send to live. Unselected sections are not sent; this device will use the live values for them after the review. Sections with conflicts start unselected.</div>
       <div class="mrow" style="align-items:center;gap:4px 16px;flex-wrap:wrap;margin:0 0 4px" title="Filters change only what is listed. A ticked section still uploads every item in it, including items hidden here."><label class="small" style="display:flex;flex-wrap:nowrap;align-items:center;gap:6px"><input type="checkbox" class="cbx" id="ucFiltCur">Hide items where this device is blank</label><label class="small" style="display:flex;flex-wrap:nowrap;align-items:center;gap:6px"><input type="checkbox" class="cbx" id="ucFiltOth">Hide items where live is blank</label></div>
@@ -15817,13 +16024,13 @@ function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,
       const t=ticked();
       const over=SECS.filter(S=>t.indexOf(S.k)>=0&&S.conf.length);
       const drop=SECS.filter(S=>S.shown&&!S.info&&t.indexOf(S.k)<0&&S.items.length);
-      const infoShown=SECS.filter(S=>S.shown&&S.info&&S.items.length);
+       const infoShown=SECS.filter(S=>S.shown&&S.info&&S.items.length);
       const selectedRaw=[..._selectedDiffLines].map(id=>_lineById[id]).filter(Boolean);
       const scheduleRows=t.indexOf("schedule")>=0?_reviewedScheduleKeysForLines(selectedRaw,ASSIGN).size:0;
       const demandWeeks=t.indexOf("demand")>=0?_reviewedDemandWeeksForLines(selectedRaw,DEMAND).size:0;
       const largePayload=scheduleRows>120||demandWeeks>60;
       if(!over.length&&!drop.length&&!largePayload){send();return;}
-      const _infoNote=infoShown.length?`<div style="margin-top:8px">Live-only values (${esc(_humanJoin(infoShown.map(S=>nfmt(S.items.length)+" item"+(S.items.length===1?"":"s"))))}) are never sent. After the upload this device takes live's values for them.</div>`:"";
+       const _infoNote=liveOnlyKeptCount?`<div style="margin-top:8px">The ${nfmt(liveOnlyKeptCount)} live-only ${liveOnlyKeptCount===1?"value":"values"} are kept and copied to this device; they are not uploaded.</div>`:(infoShown.length?`<div style="margin-top:8px">Live-only values (${esc(_humanJoin(infoShown.map(S=>nfmt(S.items.length)+" item"+(S.items.length===1?"":"s"))))}) are never sent. After the upload this device takes live's values for them.</div>`:"");
       const selectedShown=SECS.filter(S=>S.shown&&t.indexOf(S.k)>=0);
       const total=selectedShown.reduce((n,S)=>n+S.items.length,0),conf=selectedShown.reduce((n,S)=>n+S.conf.length,0);
       let msg=`<div>Upload ${nfmt(total)} selected local ${total===1?"change":"changes"}?</div><ul style="margin:8px 0 8px 20px">${countedSections(selectedShown)}</ul>`;
@@ -15838,8 +16045,8 @@ function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,
     };
     const _lg=bg.querySelector("#ucLogin");if(_lg)_lg.onclick=()=>{_reviewLoginRequest={requirements:(accessScope.loginRequirements||[]).map(r=>({key:r.key,label:r.label,depts:(r.depts||[]).slice()})),depts:(accessScope.excludedDepts||[]).slice()};done(accessScope.canHold?"hold":"cancel");};const _hb=bg.querySelector("#ucHold");if(_hb)_hb.onclick=()=>done("hold");const discardBtn=bg.querySelector("#ucDiscard");
     discardBtn.onclick=()=>{
-      const n=SECS.reduce((a,S)=>a+S.items.length,0);
-      askConfirm("Discard local changes?",n?nfmt(n)+" "+(n===1?"change":"changes")+" will be discarded without being uploaded to the live version.":"This device takes the live version. Nothing is uploaded.","Discard",()=>{_downloadDiscardedLocalBackup();done("live");},discardBtn);
+      const n=SECS.filter(S=>!S.info).reduce((a,S)=>a+S.items.length,0),kept=liveOnlyKeptCount?(" The "+nfmt(liveOnlyKeptCount)+" live-only "+(liveOnlyKeptCount===1?"value is":"values are")+" kept and copied to this device."):"";
+      askConfirm("Discard local changes?",n?nfmt(n)+" local "+(n===1?"change":"changes")+" will be discarded without being uploaded."+kept:"This device takes the live version. Nothing is uploaded."+kept,"Discard",()=>{_downloadDiscardedLocalBackup();done("live");},discardBtn);
     };
     bg.querySelector("#ucOk").onclick=()=>_okFn();
     bg.addEventListener("mousedown",e=>{if(e.target===bg)done("cancel");});
@@ -15988,7 +16195,8 @@ async function _maybeUploadOnConnect(fromOnlineEvent,review,opt){
   let {changes,conflicts}=analyzeUploadChanges(localSnapshot,liveSnapshot,Object.assign({},_diffScope||{},{bases:_reviewSyncBases()}));
   // Merge the roster/settings diff (see analyzeCfgChanges()'s own comment) into the same lists.
   const _cfgDiff=analyzeCfgChanges(_cfgDeptsLocal,_cfgDeptsLiveForDiff);
-  changes.push(..._cfgDiff.changes);conflicts.push(..._cfgDiff.conflicts);
+  const _liveOnlyKeptLines=_cfgDiff.changes.filter(line=>{const S=_reviewSectionForLine(line);return !!(S&&S.info);}),_liveOnlyKeptCount=_liveOnlyKeptLines.length;
+  changes.push(..._cfgDiff.changes.filter(line=>!_liveOnlyKeptLines.includes(line)));conflicts.push(..._cfgDiff.conflicts.filter(line=>!_liveOnlyKeptLines.includes(line)));
   if(_noPending){
     const _liveEmpty=l=>{const h=String(l).split("\u0001")[0];return /\u00b7 live (not set|none|blank)$/.test(h)||/\n\s*Live:\n\s*(not set|none)\s*$/.test(h)||/local only$/.test(h);};
     const _settingsCat=new Set(["Coverage minimums","Rules & thresholds","Default shifts","Role list","Per-department settings","App-wide settings"]);
@@ -16043,6 +16251,7 @@ async function _maybeUploadOnConnect(fromOnlineEvent,review,opt){
     return {localOnly:true,accessScope:_serialReviewScope(_access)};
   }
   if(!_nUpload&&!_cfgChanged){
+    if(_liveOnlyKeptCount){_takeLiveFor(_fullReviewScope(),"Copied "+nfmt(_liveOnlyKeptCount)+" live-only "+(_liveOnlyKeptCount===1?"value":"values")+" to this device. Nothing was uploaded or discarded.");return{adoptedLiveOnly:true,count:_liveOnlyKeptCount};}
     _setCfgSyncBase(_lastPulledAppConfig);_clearProtectedAssignKeys(Object.keys(_dirtyAssignRows));_clearAllDirtyDemandWeeks();_clearAllDirtyLeaveIds();_clearAllDirtyCheckinRows();_clearDirtyConfig();_setV23ReviewRequired(false);_setPushFailureLatched(false);_confirmLocalSyncRevision();_comparisonMismatchCount=0;setPending(false);_applySyncUiState();try{syncNav();}catch(e){_noteErr("_maybeUploadOnConnect#5",e)}render();
     if(_stay||_restoreHold){const _m="Review finished: this device already matches the live copy, so there is nothing to upload."+(_restoreHold?" The restored items are already on live.":"");if(_stay)uiAlert(_m);else flashNote(_m);try{_setRestoreHold(false);}catch(e){_noteErr("_maybeUploadOnConnect#6",e)}}return;
   } /* nothing itemized; protected rows re-verified first */
@@ -16056,7 +16265,7 @@ async function _maybeUploadOnConnect(fromOnlineEvent,review,opt){
     // Guard: compare with _lastPulledAppConfig, not CFG, which may hold this device's re-seeded roster.
     const _hasRosterReview=changes.some(line=>{const S=_reviewSectionForLine(line);return !!(S&&_ROSTER_SEC_KEYS.indexOf(S.k)>=0&&!S.info);});
     const _safety=_hasRosterReview?rosterUploadSafety(_lastPulledAppConfig,_access.settings):null;_connectUiPhase=null;_applySyncUiState();try{syncNav();}catch(e){_noteErr("_maybeUploadOnConnect#8",e)}
-    _access.canLogin=true;_access.canHold=!_stay;try{choice=_autoLive?"live":await showUploadChoiceDialog(changes,conflicts,_cfgChanged,_isFirstAppWideSync,_safety,_noPending,_pendingAtReviewStart,_accessNote,_access); }
+    _access.canLogin=true;_access.canHold=!_stay;try{choice=_autoLive?"live":await showUploadChoiceDialog(changes,conflicts,_cfgChanged,_isFirstAppWideSync,_safety,_noPending,_pendingAtReviewStart,_accessNote,_access,_liveOnlyKeptCount); }
     finally{ _awaitingSyncChoice=false;_syncReviewPending=false; }
   // choice: "cancel", "live", or {c:"upload",sections,dropped,deliberate}.
   if(choice==="keep"){/* local differences become changes; then the full review runs */
@@ -17249,7 +17458,10 @@ async function _reviewLoginOrReuse(items){
 }
 async function _reviewLoginInner(items){
   const reqs=_reviewLoginRequirements(items);if(!reqs.length)reqs.push({key:DEPT,label:deptLabel(DEPT),depts:[DEPT]});const entries=await _promptReviewPins(reqs);if(!entries)return;
-  let anyLive=false;for(const entry of entries){const u=await _resolvePinUser(entry.pin,entry.requirement.depts[0]||null,{deferRebind:true});if(!u){await uiAlert("PIN not recognized for "+entry.requirement.label+".");continue;}if(u.role==="viewer"){await uiAlert(u.name+" has view-only access.");continue;}grantEditMemFor(u);if(!CURRENT_USER)CURRENT_USER=u;anyLive=anyLive||!!u.livePin;if(u.dept&&entry.requirement.depts.length&&!entry.requirement.depts.includes(canonicalDeptKey(u.dept)))flashNote("This PIN covers "+deptLabel(u.dept)+", not "+entry.requirement.label+". Changes outside its department still need access.");}
+  let anyLive=false;const granted=[];for(const entry of entries){const u=await _resolvePinUser(entry.pin,entry.requirement.depts[0]||null,{deferRebind:true});if(!u){granted.push({entry,error:"not recognized"});continue;}if(u.role==="viewer"){granted.push({entry,error:"view only",user:u});continue;}grantEditMemFor(u);granted.push({entry,user:u});if(!CURRENT_USER)CURRENT_USER=u;anyLive=anyLive||!!u.livePin;}
+  const _covered=d=>LOGINS.some(l=>_loginCovers(l,d))||granted.some(g=>g.user&&_loginCovers(g.user,d));
+  const uncovered=reqs.filter(r=>(r.depts||[]).some(d=>!_covered(d)));
+  if(uncovered.length){const labels=uncovered.map(r=>r.label).join(", ");await uiAlert("Access is still needed for "+labels+". Check those PINs and try again. PINs that correctly unlocked other departments were kept.");}
   /* Review login activates edit access on screen; cancelling upload keeps it. */
   const here=EDITMEM[DEPT];if(here){EDIT=true;EDIT_DEPT=DEPT;CURRENT_USER=(here&&here!==true)?here:CURRENT_USER;try{_saveEditSession();}catch(e){_noteErr("_reviewLoginInner#1",e)}}
   try{updateAuth();}catch(e){_noteErr("_reviewLoginInner#2",e)}if(anyLive&&SUPABASE_CLIENT){await _rebindLiveClientForPin();}else if(SUPABASE_CLIENT){try{await reviewAndUpload();}catch(e){_noteErr("_reviewLoginInner#3",e)}}
@@ -17465,6 +17677,7 @@ async function _pullAllInner(isRetry,computeAwayBadge,_myPullGen){
   // Shared roster/settings (see pushConfig()'s own comment).
   const _cfgFetchStartedAt=Date.now();
   await pullTable("app_config","settings",rows=>{
+    const _workweekBefore={};DEPT_KEYS.forEach(d=>{_workweekBefore[d]=Number((CFG[d]||{}).weekStartDow??4);});
     const _staffFromTables={};DEPT_KEYS.forEach(d=>{_staffFromTables[d]=((CFG[d]||{}).staff||[]);});
     const row=rows.find(r=>r.id==="depts");if(row&&row.data)row.data=_canonicalizeDepartmentData(row.data,null,null,true);
     /* The validator supplies empty placeholders for absent staff keys; the logical shared config uses the roster
@@ -17489,6 +17702,7 @@ async function _pullAllInner(isRetry,computeAwayBadge,_myPullGen){
       if(_cfgBlocked||DEPT_KEYS.some(d=>_cfgDirtyStamp[d]>=_cfgFetchStartedAt))_cfgMergeDeferred=true;
       if(row.data.appWide&&!(_cfgDirtyStamp.appWide>=_cfgFetchStartedAt)&&_outstandingConfigPushes===0)SHARED_APP_CFG_KEYS.forEach(k=>{if(row.data.appWide[k]!==undefined)CFG[k]=row.data.appWide[k];});
       _pullingConfigNow=false;
+      if(DEPT_KEYS.some(d=>_workweekBefore[d]!==Number((CFG[d]||{}).weekStartDow??4)))_wkDriftOrigin="live";
       if(!_cfgBlocked){_restoreV26ApprovedInactiveFromLive();_restoreV26RequiredActiveFromLive();}
       // Guard: re-apply tombstones; old deployments may push deleted people back.
       try{
@@ -18046,10 +18260,19 @@ function _syncDiag(op,table,count,status,error){
   try{localStorage.setItem(SYNC_DIAG_KEY,JSON.stringify(SYNC_DIAG_LOG));}catch(e){_noteErr("_syncDiag#1",e)}
 }
 function _syncDiagnosticEnvelope(){return {generatedAt:new Date().toISOString(),appVersion:APP_VERSION,origin:(location.origin||"file://")+(location.pathname||""),state:_resolvedSyncState(),pending:{flag:PENDING,assignRows:Object.keys(_dirtyAssignRows||{}).length,demandWeeks:Object.keys(_dirtyDemandWeeks||{}).length,leaveIds:Object.keys(_dirtyLeaveIds||{}).length,checkinRows:Object.keys(_dirtyCheckinRows||{}).length,config:_dirtyConfig,pushFailure:_pushFailureLatched,outstanding:_outstandingPushes,localRevision:_localSyncRevision,confirmedRevision:_confirmedSyncRevision},entries:SYNC_DIAG_LOG,ignoredErrors:_swallowedSummary()};}
+function _syncDiagnosticSummaryHtml(){
+  const state=_resolvedSyncState(),parts=[];
+  if(state&&state.pauseDetail)parts.push(`<div style="border:1px solid #e0c060;background:#fff6d6;border-radius:6px;padding:7px 9px"><b>Why sync is paused:</b> ${esc(state.pauseDetail)}</div>`);
+  const latestRealtime=SYNC_DIAG_LOG.find(x=>x.op==="realtime"&&x.table==="schedule channel");
+  if(latestRealtime&&latestRealtime.status==="subscribed"&&!REALTIME_RECEIVE_ERR)parts.push(`<div class="small" style="margin-top:6px;color:#2c7a4b"><b>Realtime recovered.</b> A later subscribed result means an earlier CHANNEL_ERROR such as “socket closed” is historical and is not causing the current pause.</div>`);
+  const received=typeof _preparedAwayChanges==="function"?_preparedAwayChanges().length:0;
+  if(received)parts.push(`<div class="small muted" style="margin-top:6px"><b>${nfmt(received)} live updates</b> are differences received from the live copy since this tab's baseline. They are not pending uploads.</div>`);
+  return parts.join("");
+}
 function viewSyncDiagnostics(){
   const ordered=SYNC_DIAG_LOG.slice().reverse();
   const rows=ordered.length?ordered.map(x=>`<tr><td class="small nowrap">${esc(formatSubmittedAt(x.ts))}</td><td class="nowrap">${esc(x.op)}</td><td class="nowrap">${esc(x.table)}</td><td class="nowrap">${nfmt(x.rows)}</td><td class="nowrap">${esc(x.status)}</td><td class="small" style="text-align:left;min-width:180px">${esc(x.error||"—")}</td></tr>`).join(""):`<tr><td colspan="6" class="muted" style="white-space:normal;text-align:left">No sync activity is stored for this browser origin yet. Logs are device- and origin-specific; a downloaded file, deployed site, normal window and private window do not share one log.</td></tr>`;
-  openGenericViewModal("Sync diagnostics",`<p class="small muted">Oldest to newest. “Pull” means a read from live; its row total is the table inventory, not the number of differences. Cancelling a review applies none of those read values locally and writes nothing to live. This bounded device-only log keeps the last ${SYNC_DIAG_MAX} read, push, verification and channel results and never records schedule values, staff names, credentials, or file contents.</p><div class="tblwrap syncDiagWrap"><table class="autoTable syncDiagTable"><thead><tr><th>When</th><th>Operation</th><th>Table</th><th>Rows</th><th>Status</th><th>Error</th></tr></thead><tbody>${rows}</tbody></table></div>`,"syncDiagModal");
+  openGenericViewModal("Sync diagnostics",`${_syncDiagnosticSummaryHtml()}<p class="small muted" style="margin-top:8px">Oldest to newest. “Pull” means a read from live; its row total is the table inventory, not the number of differences. Cancelling a review applies none of those read values locally and writes nothing to live. This bounded device-only log keeps the last ${SYNC_DIAG_MAX} read, push, verification and channel results and never records schedule values, staff names, credentials, or file contents.</p><div class="tblwrap syncDiagWrap"><table class="autoTable syncDiagTable"><thead><tr><th>When</th><th>Operation</th><th>Table</th><th>Rows</th><th>Status</th><th>Error</th></tr></thead><tbody>${rows}</tbody></table></div>`,"syncDiagModal");
 }
 function downloadSyncDiagnostics(){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(_syncDiagnosticEnvelope(),null,2)],{type:"application/json"}));a.download=_appendDownloadStamp("hotel_sync_diagnostics.json");a.click();}
 const SYNC_PULL_PAGE_SIZE=1000,SYNC_PULL_MAX_PAGES=1000,SYNC_PULL_PARALLEL=4;
@@ -18119,7 +18342,7 @@ function duplicatePaycomBadgeWarningHtml(){const rows=duplicatePaycomBadgeFindin
 function _formatDiffValue(kind,key,v){if(v==null||v==="")return "blank";if(kind==="demand"&&key==="occ"){const n=Number(v);return isNaN(n)?String(v):(n*100).toFixed(2)+"%";}if(typeof v==="number")return nfmt(v);return String(v);}
 function _humanJoin(list){list=(list||[]).filter(Boolean);return list.length<2?(list[0]||""):list.length===2?list[0]+" and "+list[1]:list.slice(0,-1).join(", ")+", and "+list[list.length-1];}
 function showUnsyncedHelp(){
-  const msg="Unsynced means this device still has one or more changes that were not confirmed on the live copy. Keep this tab open. Do not Disconnect and do not choose Discard local unless you intend to throw those changes away. Use this dialog's Review & upload button, or Settings > Review & Upload…, to inspect and retry them. Export a JSON backup first if the changes are important.";
+  const state=_resolvedSyncState(),msg=(state&&state.pauseDetail?state.pauseDetail+"\n\n":"")+"Unsynced means this device still has one or more changes that were not confirmed on the live copy. Keep this tab open. Do not Disconnect and do not choose Discard local unless you intend to throw those changes away. Use this dialog's Review & upload button, or Settings > Review & Upload…, to inspect and retry them. Export a JSON backup first if the changes are important.";
   return uiDialog(msg,["Close","Download JSON backup","Review & upload"],false,"","Close","Close").then(x=>{if(x==="Download JSON backup")exportJSON();else if(x==="Review & upload")reviewAndUpload();});
 }
 
@@ -18649,8 +18872,39 @@ function _emptyRemoteDepartment(d){return{label:deptLabel(d),staff:[],roles:[],s
 function _backupRemoteRosterRepair(entry){try{let box=JSON.parse(localStorage.getItem("hotel_remote_roster_repair_backup_v1")||"null");if(!box||!Array.isArray(box.entries))box={version:1,entries:[]};const sig=_stableStringify({dept:entry.dept,index:entry.index,reason:entry.reason,row:entry.row});if(!box.entries.some(x=>x.sig===sig)){box.entries.push({sig,capturedAt:new Date().toISOString(),dept:entry.dept,index:entry.index,reason:entry.reason,row:entry.row});if(box.entries.length>200)box.entries=box.entries.slice(-200);localStorage.setItem("hotel_remote_roster_repair_backup_v1",JSON.stringify(box));}}catch(e){console.warn("remote roster repair backup failed",e);}}
 function _mergeRosterRecordFields(prior,rec){Object.keys(rec||{}).forEach(f=>{const v=rec[f];if(f==="n")return;if(f==="availDates"||f==="avail"||f==="prefer"){prior[f]=Object.assign({},prior[f]||{},v||{});return;}if(f==="qualifications"){prior[f]=_normaliseQualifications([prior[f],v].filter(Boolean).join(", "));return;}if((prior[f]===undefined||prior[f]===null||prior[f]==="")&&v!==undefined&&v!==null&&v!=="")prior[f]=v;});if(rec&&rec.employed!==false)prior.employed=true;return prior;}
 let _remoteRosterAliasMergeLog=[];
-function _rosterAliasBase(name){return _qualificationNameParts(String(name||"").replace(/\s+\[\d+\]\s*$/,"").trim()).name.toLowerCase();}
-function _repairRemoteStaffRows(dept,rows){const clean=[],used=new Set(),byBase=new Map();_remoteStaffNameAliases[dept]=Object.create(null);(rows||[]).forEach((st,index)=>{if(!_isPlainRemoteObject(st)){const q={dept,index,reason:"staff row is not an object",row:st};_remoteRosterRepairLog.push(q);_backupRemoteRosterRepair(q);return;}const original=String(st.n==null?"":st.n),parts=_qualificationNameParts(original);let name=_wellFormed(parts.name).replace(/[\u0000-\u001F\u007F]/g," ").replace(/</g,"‹").replace(/>/g,"›").replace(/\s+/g," ").trim();if(_unsafeKey(name))name=name+" staff";if([...name].length>STAFF_NAME_MAX_LENGTH)name=[...name].slice(0,STAFF_NAME_MAX_LENGTH).join("").trim();if(!name)name="Recovered staff "+(index+1);const rec=Object.assign({},st,{n:name});if(rec.paycomBadgeNumber!==undefined&&rec.paycomBadgeNumber!==null)rec.paycomBadgeNumber=_padBadge(rec.paycomBadgeNumber);if(parts.code)rec.qualifications=_normaliseQualifications([rec.qualifications,parts.code].filter(Boolean).join(", "));const base=_rosterAliasBase(name),prior=byBase.get(base),b1=String((prior||{}).paycomBadgeNumber||"").trim(),b2=String(rec.paycomBadgeNumber||"").trim(),samePerson=!!prior&&((b1&&b2&&b1===b2)||(_stableStringify(Object.assign({},prior,{n:""}))===_stableStringify(Object.assign({},rec,{n:""}))));if(samePerson){_mergeRosterRecordFields(prior,rec);_remoteStaffNameAliases[dept][original.trim().toLowerCase()]=prior.n;_remoteRosterAliasMergeLog.push({dept,index,from:original,to:prior.n,badge:b1||b2});return;}let unique=name,n=2;while(used.has(unique.toLowerCase()))unique=name+" ["+(n++)+"]";name=unique;rec.n=name;used.add(name.toLowerCase());if(!byBase.has(base))byBase.set(base,rec);const invalidReason=original===name?"":("invalid or ambiguous staff name repaired from "+JSON.stringify(original)+" to "+JSON.stringify(name));if(invalidReason){const q={dept,index,reason:invalidReason,row:st};_remoteRosterRepairLog.push(q);_backupRemoteRosterRepair(q);_remoteStaffNameAliases[dept][original.trim().toLowerCase()]=name;}clean.push(rec);});return clean;}
+function _rosterAliasBase(name){return _qualificationNameParts(String(name||"").replace(/(?:\s+\[\d+\])+\s*$/,"").trim()).name.toLowerCase();}
+function _repairRemoteStaffRows(dept,rows){
+  const prepared=[];_remoteStaffNameAliases[dept]=Object.create(null);
+  (rows||[]).forEach((st,index)=>{
+    if(!_isPlainRemoteObject(st)){const q={dept,index,reason:"staff row is not an object",row:st};_remoteRosterRepairLog.push(q);_backupRemoteRosterRepair(q);return;}
+    const original=String(st.n==null?"":st.n),parts=_qualificationNameParts(original);
+    let name=_wellFormed(parts.name).replace(/[\u0000-\u001F\u007F]/g," ").replace(/</g,"‹").replace(/>/g,"›").replace(/\s+/g," ").trim();
+    if(_unsafeKey(name))name=name+" staff";
+    if([...name].length>STAFF_NAME_MAX_LENGTH)name=[...name].slice(0,STAFF_NAME_MAX_LENGTH).join("").trim();
+    if(!name)name="Recovered staff "+(index+1);
+    const rec=Object.assign({},st,{n:name});
+    if(rec.paycomBadgeNumber!==undefined&&rec.paycomBadgeNumber!==null)rec.paycomBadgeNumber=_padBadge(rec.paycomBadgeNumber);
+    if(parts.code)rec.qualifications=_normaliseQualifications([rec.qualifications,parts.code].filter(Boolean).join(", "));
+    prepared.push({index,original,rec,base:_rosterAliasBase(name)});
+  });
+  const clean=[],groups=new Map();
+  prepared.forEach(x=>{if(!groups.has(x.base))groups.set(x.base,[]);groups.get(x.base).push(x);});
+  groups.forEach(group=>{
+    /* A generated "[2]" family is one damaged identity, not permission to create another identity. Prefer the
+       unsuffixed row; otherwise keep the shortest stored spelling. Extra rows are backed up and folded into blanks. */
+    group.sort((a,b)=>{const ag=/(?:\s+\[\d+\])+\s*$/.test(a.rec.n),bg=/(?:\s+\[\d+\])+\s*$/.test(b.rec.n);if(ag!==bg)return ag?1:-1;return a.rec.n.length-b.rec.n.length||a.index-b.index;});
+    const keep=group[0];clean.push(keep.rec);
+    if(keep.original!==keep.rec.n)_remoteStaffNameAliases[dept][keep.original.trim().toLowerCase()]=keep.rec.n;
+    group.slice(1).forEach(x=>{
+      _mergeRosterRecordFields(keep.rec,x.rec);
+      _remoteStaffNameAliases[dept][x.original.trim().toLowerCase()]=keep.rec.n;
+      _remoteRosterAliasMergeLog.push({dept,index:x.index,from:x.original,to:keep.rec.n,badge:String(x.rec.paycomBadgeNumber||keep.rec.paycomBadgeNumber||"")});
+      const q={dept,index:x.index,reason:"duplicate staff identity folded into "+JSON.stringify(keep.rec.n)+"; no suffixed row was created",row:x.rec};
+      _remoteRosterRepairLog.push(q);_backupRemoteRosterRepair(q);
+    });
+  });
+  return clean;
+}
 
 function _notifyRemoteRosterRepairs(){const bad=_remoteRosterRepairLog.length,aliases=_remoteRosterAliasMergeLog.length;if(_remoteRosterRepairNoticeShown||(!bad&&!aliases))return;_remoteRosterRepairNoticeShown=true;setTimeout(()=>{try{const parts=[];if(aliases)parts.push(aliases+" duplicate live-roster alias"+(aliases===1?" was":"es were")+" merged");if(bad)parts.push(bad+" genuinely invalid live-roster "+(bad===1?"record was":"records were")+" repaired or quarantined (original backed up locally)");flashNote("Connected. "+parts.join("; ")+".");}catch(e){_noteErr("_notifyRemoteRosterRepairs#1",e)}},350);}
 function _validateRemoteConfigBlob(raw){
@@ -23722,8 +23976,8 @@ async function setWeekStart(v){_wkLocalChangeUntil=Date.now()+10000;
   const demandKeys=_rekeyDeptWorkweek(dept,old,idx,cutoff);
   const _prevDefer=_pcvDeferLivePush;_pcvDeferLivePush=true;try{save("hotel_cfg",CFG);}finally{_pcvDeferLivePush=_prevDefer;_pcvPushPendingWhileWizardOpen=false;}
   save("hotel_assign",ASSIGN);save("hotel_demand",DEMAND);save("hotel_checkins",CHECKINS);save("hotel_actual",ACTUAL);save("hotel_actuald",ACTUALD);save("hotel_actuald_autosrc",ACTUALD_AUTOSRC);save("hotel_actuald_importdate",ACTUALD_IMPORTDATE);save("hotel_actuald_times",ACTUALD_TIMES);save("hotel_actuald_reviewed",ACTUALD_REVIEWED);save("hotel_roomassign",ROOM_ASSIGN);save("hotel_floors",FLOORS);save("hotel_locks",LOCKS);demandKeys.forEach(_markDemandDirty);if(dept===DEPT)rebuildWeekStart(anchor);render();
-  const label=CFG[dept].label||dept;flashNote(rv?(label+" is back on "+_LONG_DAYS[idx]+" weeks. The temporary change from "+cutoff+" was removed and its days were filed back into "+_LONG_DAYS[idx]+" weeks; nothing was lost."):(label+" workweek change applies to the week beginning "+cutoff+". Earlier weeks are unchanged."));
-  if(SUPABASE_CLIENT){const result=await _queueWorkweekSync(dept,before,token);if(result.ok)flashNote(rv?(label+" is back on "+_LONG_DAYS[idx]+" weeks on live too."):(label+" workweek change is live for the week beginning "+cutoff+"."));}
+  const label=CFG[dept].label||dept;flashNote((rv?(label+" is back on "+_LONG_DAYS[idx]+" weeks. The temporary change from "+cutoff+" was removed and its days were filed back into "+_LONG_DAYS[idx]+" weeks; nothing was lost."):(label+" workweek change applies to the week beginning "+cutoff+". Earlier weeks are unchanged."))+" The change is local until Review & upload is confirmed.");
+  if(SUPABASE_CLIENT)await reviewAndUpload();
 }
 /* OVERRIDES + PER-DAY AVAILABILITY ---------- */
 let OVERRIDES=load("hotel_overrides",[]);
@@ -23907,7 +24161,11 @@ async function _rebindLiveClientForPin(){
   if(!SUPABASE_CLIENT)return;
   // Headers are refreshed in place, not via createClient(): one GoTrueClient/realtime socket set per tab.
   _pinRebindActive=true;_setLiveClientRequestHeaders(SUPABASE_CLIENT);try{_applySyncUiState();}catch(e){_noteErr("_rebindLiveClientForPin#1",e)}try{await _refreshLivePermissions();}catch(e){_pinRebindActive=false;throw e;}_syncReviewPending=true;
-  try{await maybeUploadOnConnect(false,true,{stayConnected:true,quietNoAccess:true});if(SUPABASE_CLIENT)await pullAll(false,true);_reconcilePendingFlag();}finally{_syncReviewPending=false;_pinRebindActive=false;}
+  // A new department PIN changes read/write scope, but it is not itself a local data change. Only run the upload-review
+  // comparison when this device actually has pending work; otherwise do the read-only pull and settle immediately.
+  // This removes the repeated Syncing -> "already matches live" cycle while preserving the confirmation modal for
+  // every real upload path.
+  try{if(_hasLocalSyncWork())await maybeUploadOnConnect(false,true,{stayConnected:true,quietNoAccess:true});if(SUPABASE_CLIENT)await pullAll(false,true);_reconcilePendingFlag();}finally{_syncReviewPending=false;_pinRebindActive=false;}
   if(SUPABASE_CLIENT){_startSyncWatchdogs();if(!_realtimeScheduleReceiving)await subscribe(true);_applySyncUiState();try{syncNav();}catch(e){_noteErr("_rebindLiveClientForPin#2",e)}render();}
 }
 let _hadRevPin=false,_revSetByPin=false;
@@ -25198,11 +25456,41 @@ async function showCompareModal(){
   _wireModalKeys(bg,()=>_removeModalById("cmpModal"),()=>{const t=document.activeElement;if(t&&t.tagName==="INPUT"&&t.type==="date"){t.blur();try{bg.focus({preventScroll:true});}catch(e){_noteErr("showCompareModal#1",e)}}runScopedComparison();},{enterOnInput:true,enterOnSelect:true});
   try{const _rb=bg.querySelector("button.brand");if(_rb)_rb.focus();}catch(e){_noteErr("showCompareModal#2",e)}
 }
+async function _reviewStoredScheduleValueGroups(dept,groups,opts){
+  opts=opts||{};const scopeLabel=opts.scopeLabel||((CFG[dept]||{}).label+" stored schedule"),list=groups instanceof Map?[...groups.values()]:(groups||[]);
+  if(!(EDITMEM[dept]||(SUPA_USER&&supaCanEdit(dept)))){await uiAlert("Unlock "+deptLabel(dept)+" schedule editing first. This review can change stored schedule cells, so read-only access is not enough.");return 0;}
+  if(!list.length){await uiAlert("No "+scopeLabel+" values need interpretation. Nothing was changed.");return 0;}
+  const choices=[];
+  for(const g of list.sort((a,b)=>b.occurrences.length-a.occurrences.length||a.raw.localeCompare(b.raw))){
+    const blocking=(g.parsed&&g.parsed.issues||[]).some(i=>i.severity==="blocking"),suggestion=g.suggestion||(!blocking&&g.parsed&&g.parsed.token?g.parsed.token:"");
+    const options=["Keep as-is"];if(suggestion)options.push('Replace with "'+suggestion+'"');
+    for(;;){
+      const answer=await uiSelectOrType('Stored value: "'+g.raw+'"\nFound in '+g.occurrences.length+' '+scopeLabel+'.\n'+(suggestion?'Confirmed file reading: "'+suggestion+'". Confirm it, keep the stored value, or type a different value.':'The app cannot infer this value. Keep it or type the intended shift/code.'),options,"Keep as-is","Type a different value…","Continue");
+      if(answer==null){flashNote("Stored-value review cancelled. Nothing was changed.");return 0;}
+      if(answer==="Keep as-is"){choices.push({g,value:null});break;}
+      const typed=answer===options[1]&&suggestion?suggestion:String(answer).trim(),parsed=_xlBuildDayValue(typed,null),bad=(parsed.issues||[]).filter(i=>i.severity==="blocking"||i.code==="unknown_code");
+      if(!parsed.token||bad.length){await uiAlert((bad.map(i=>i.msg).join(" ")||"That value is not readable.")+"\n\nUse one shift such as 08:00-16:30, a split shift such as 07:00-12:00, 16:30-20:30, or a code such as OFF.");continue;}
+      choices.push({g,value:parsed.token});break;
+    }
+  }
+  const replacing=choices.filter(x=>x.value&&x.value!==x.g.raw);if(!replacing.length){await uiAlert("Review complete. Every value was kept as-is; nothing was changed.");return 0;}
+  const cellCount=replacing.reduce((n,x)=>n+x.g.occurrences.length,0),lines=replacing.slice(0,12).map(x=>'"'+x.g.raw+'" → "'+x.value+'" ('+x.g.occurrences.length+' cell(s))');
+  if(!(await uiConfirm("Apply these confirmed replacements on this device?\n\n"+lines.join("\n")+(replacing.length>12?"\n… and "+(replacing.length-12)+" more interpretation(s)":"")+"\n\n"+cellCount+" cell(s) will change. A local backup is saved first. Live data is not changed until Review & Upload is confirmed.","Apply locally")))return 0;
+  try{localStorage.setItem(opts.backupKey||"hotel_bvgu_cleanup_backup_v1",JSON.stringify({at:new Date().toISOString(),assign:ASSIGN[dept]}));}catch(e){_noteErr("_reviewStoredScheduleValueGroups#1",e)}
+  let changed=0;const touched=new Set();replacing.forEach(x=>x.g.occurrences.forEach(o=>{const row=(((ASSIGN[dept]||{})[o.wk]||{})[o.name]||{});if(String(row[o.day])!==x.g.raw)return;row[o.day]=x.value;changed++;touched.add(o.wk+"\u0000"+o.name);}));
+  touched.forEach(k=>{const p=k.split("\u0000");_markAssignDirty(dept,p[0],p[1]);});save("hotel_assign",ASSIGN);setPending(true);render();flashNote(changed+" "+deptLabel(dept)+" cell(s) changed on this device. Live data has not been changed.");
+  if(opts.openReviewUpload!==false&&SUPABASE_CLIENT)await reviewAndUpload();return changed;
+}
+async function reviewBVGUStoredScheduleValues(){
+  const dept=DEPT_IDS.BAYVIEW_GUAM,groups=new Map();
+  Object.keys((ASSIGN[dept]||{})).forEach(wk=>Object.keys(ASSIGN[dept][wk]||{}).forEach(name=>Object.keys(ASSIGN[dept][wk][name]||{}).forEach(day=>{const raw=ASSIGN[dept][wk][name][day],parsed=_xlParseShiftCell(raw),issues=(parsed.issues||[]).filter(i=>i.severity!=="info");if(!issues.length)return;const key=String(raw),g=groups.get(key)||{raw:key,parsed,occurrences:[]};g.occurrences.push({wk,name,day});groups.set(key,g);}))); 
+  return _reviewStoredScheduleValueGroups(dept,groups,{scopeLabel:"BV GU cell(s)",backupKey:"hotel_bvgu_cleanup_backup_v1",openReviewUpload:true});
+}
 async function backupMenu(){
   // Backup & versions menu. Paycom imports live in importMenu(). Former staff whose removal predates the
   // cleanup can leave schedule cells in later weeks; cleanupFormerStaffSchedules() clears them.
-  const pick=await uiDialog("Backup & versions:",["Cancel","Restore selected backup items (JSON)","Save version now","View version history","View change log","Compare with other copy","Workweek check","Seeded data"]);
-  if(pick==="Restore selected backup items (JSON)")document.getElementById("imp").click();else if(pick==="Save version now")saveSnapshotWithPrompt();else if(pick==="View version history")showHistory(SETDEPT);else if(pick==="View change log")showAudit();else if(pick==="Compare with other copy")showCompareModal();else if(pick==="Workweek check")showWorkweekCheck();else if(pick==="Seeded data")showSeedData();
+  const pick=await uiDialog("Backup & versions:",["Cancel","Restore selected backup items (JSON)","Save version now","View version history","View change log","Compare with other copy","Review BV GU stored values","Workweek check","Seeded data"]);
+  if(pick==="Restore selected backup items (JSON)")document.getElementById("imp").click();else if(pick==="Save version now")saveSnapshotWithPrompt();else if(pick==="View version history")showHistory(SETDEPT);else if(pick==="View change log")showAudit();else if(pick==="Compare with other copy")showCompareModal();else if(pick==="Review BV GU stored values")reviewBVGUStoredScheduleValues();else if(pick==="Workweek check")showWorkweekCheck();else if(pick==="Seeded data")showSeedData();
 }
 // Clears current and future schedule cells of staff marked no longer employed (see backupMenu()). Past weeks stay.
 async function cleanupFormerStaffSchedules(){
