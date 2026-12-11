@@ -2074,7 +2074,9 @@ const BVGU_COVERAGE_DEFAULTS=Object.freeze({
   "Room Attendant":Object.freeze({min:3,per:"day",note:"source week shows 3–4 actual RAs"}),
   "Public Attendant":Object.freeze({min:1,per:"day",note:"includes an RA explicitly assigned PA"}),
   "Engineering — Manager / Supervisor":Object.freeze({min:0,per:"day",note:"crew covers source-week manager off days"}),
-  "Engineering — Crew":Object.freeze({min:1,per:"day",note:"lowest observed source-week coverage"})
+  "Engineering — Crew":Object.freeze({min:1,per:"day",note:"lowest observed source-week coverage"}),
+  "Front Office — Intern":Object.freeze({min:0,per:"day",note:"interns are not a staffing floor"}),
+  "Engineering — Intern":Object.freeze({min:0,per:"day",note:"interns are not a staffing floor"})
 });
 const DEPARTMENT_CATALOG=Object.freeze([
   Object.freeze({id:"dt-front-office",slot:"DT_FRONT_OFFICE",key:"DTFO",label:"DT FO",kind:"frontOffice",property:"DTPROP",icon:"🏨",aliases:Object.freeze(["FO"])}),
@@ -2244,7 +2246,7 @@ function seed(){
  };
  // DB Guest Services: front-office department of Dusit Beach.
  cfg[DEPT_IDS.DB_GUEST_SERVICES]={label:DEPARTMENT_DEFS[DEPT_IDS.DB_GUEST_SERVICES].label,roles:["Front Desk Supervisor","Front Desk Officer","Guest Service Center Supervisor","Guest Relation Officer","Interns","Concierge","Bell Captain","Bell Attendants","Valet","Dusit Club Officer"],coverage:{"Front Desk Supervisor":{"min":1,"per":"day"},"Front Desk Officer":{"min":4,"per":"day"},"Guest Service Center Supervisor":{"min":0,"per":"day"},"Guest Relation Officer":{"min":0,"per":"day"},"Interns":{"min":3,"per":"day"},"Concierge":{"min":2,"per":"day"},"Bell Captain":{"min":0,"per":"day"},"Bell Attendants":{"min":3,"per":"day"},"Valet":{"min":0,"per":"day"},"Dusit Club Officer":{"min":3,"per":"day","note":"at least 1 always at podium"}},rules:JSON.parse(JSON.stringify(cfg.DTFO.rules||{})),shifts:["06:00-14:00","07:00-15:30","07:30-15:30","08:30-17:00","09:00-16:00","10:00-19:00","12:00-20:30","12:30-20:30","14:30-23:00","15:00-23:00","17:00-23:00","22:30-06:00","23:00-07:00"],staff:[]};
- cfg[DEPT_IDS.BAYVIEW_GUAM]={label:"BV GU",roles:["Executive","Front Office — MOD / Supervisor","Front Office — Agent","Housekeeping — Manager / Supervisor","Room Attendant","Public Attendant","Engineering — Manager / Supervisor","Engineering — Crew"],coverage:JSON.parse(JSON.stringify(BVGU_COVERAGE_DEFAULTS)),rules:JSON.parse(JSON.stringify(cfg.DTFO.rules||{})),shifts:["A 07:00-15:30","B 15:00-23:30","C 23:00-07:30","07:00-15:00","08:00-16:30","08:00-17:00","08:30-16:00","08:30-16:30","08:30-17:00","09:00-17:30","15:00-23:00","20:00-04:00","23:30-07:00"],staff:[]};
+ cfg[DEPT_IDS.BAYVIEW_GUAM]={label:"BV GU",roles:["Executive","Front Office — MOD / Supervisor","Front Office — Agent","Front Office — Intern","Housekeeping — Manager / Supervisor","Room Attendant","Public Attendant","Engineering — Manager / Supervisor","Engineering — Crew","Engineering — Intern"],coverage:JSON.parse(JSON.stringify(BVGU_COVERAGE_DEFAULTS)),rules:JSON.parse(JSON.stringify(cfg.DTFO.rules||{})),shifts:["A 07:00-15:30","B 15:00-23:30","C 23:00-07:30","07:00-15:00","08:00-16:30","08:00-17:00","08:30-16:00","08:30-16:30","08:30-17:00","09:00-17:30","15:00-23:00","20:00-04:00","23:30-07:00"],staff:[]};
   return cfg;
 }
 
@@ -2506,7 +2508,8 @@ function _staffNameIdentityParts(value){
 }
 function _staffIdentityKey(value){return _staffNameIdentityParts(value).key;}
 function _staffRoleMarker(value){return _staffNameIdentityParts(value).role;}
-function _normalizeStaffRoleMarkerInPlace(st){if(!st||!st.n)return st;const p=_staffNameIdentityParts(st.n);if(p.role){st.n=p.name;if(!String(st.role||"").trim())st.role=p.role;}return st;}
+const _INTERN_ROLE_FOR={"Front Office — Agent":"Front Office — Intern","Engineering — Crew":"Engineering — Intern"};
+function _normalizeStaffRoleMarkerInPlace(st){if(!st||!st.n)return st;const p=_staffNameIdentityParts(st.n);if(p.role){st.n=p.name;const r=String(st.role||"").trim();if(!r)st.role=p.role;else if(p.role==="Intern"&&_INTERN_ROLE_FOR[r])st.role=_INTERN_ROLE_FOR[r];if(p.role==="Intern"&&(!st.type||st.type==="FT"))st.type="INT";}return st;}
 function _isSyntheticStaffName(value){return /^Fictional Staff\s+\d+$/i.test(String(value||"").trim())||/^TEST PERSON$/i.test(String(value||"").trim());}
 function _staffTombKey(v){const m=String(v==null?"":v).match(/(?:\s+\[\d+\])+\s*$/),k=_staffIdentityKey(v);return k?k+(m?m[0].replace(/\s+/g,""):""):"";}
 function _staffTombstoneHas(tomb,name){const key=_staffTombKey(name);return Object.keys(tomb||{}).some(n=>n===name||(key&&_staffTombKey(n)===key));}
@@ -2532,7 +2535,8 @@ function _hotelMergeStaffRows(directoryRows,privateRows,identifierRows){
 function _hotelStaffLookup(list){const byId=new Map(),byName=new Map(),byIdentity=new Map();(list||[]).forEach(st=>{if(!st||!st.n)return;if(st._staffId)byId.set(st._staffId,st);byName.set(st.n,st);const k=_staffIdentityKey(st.n);if(k&&!byIdentity.has(k))byIdentity.set(k,st);});return{find(st){return(st&&st._staffId&&byId.get(st._staffId))||byName.get(st&&st.n)||byIdentity.get(_staffIdentityKey(st&&st.n))||null;},byId,byName,byIdentity};}
 function _hotelClone(v){return JSON.parse(JSON.stringify(v||[]));}
 function hotelAttachStaffToConfig(data,byDept){if(!data||typeof data!=="object")return data;DEPT_KEYS.forEach(d=>{if(data[d]&&typeof data[d]==="object")data[d].staff=_hotelClone((byDept||{})[d]||[]);});return data;}
-function _hotelWarnHeldMissing(depts,count){if(!count)return;try{flashNote("The live staff directory is missing "+count+" "+(count===1?"person":"people")+" previously seen on this device. Nothing was deleted here; click the Sync status chip or use Settings > Review & Upload… before restoring them live.");}catch(e){_noteErr("_hotelWarnHeldMissing#1",e)}try{_syncDiag("hold","staff_directory",count,"review required",depts.join(","));}catch(e){_noteErr("_hotelWarnHeldMissing#2",e)}}
+let _hotelHeldWarnLast="";
+function _hotelWarnHeldMissing(depts,count){if(!count)return;const _wk=depts.slice().sort().join(",")+"|"+count,_again=_wk===_hotelHeldWarnLast;_hotelHeldWarnLast=_wk;try{if(!_again)flashNote("The live staff directory is missing "+count+" "+(count===1?"person":"people")+" previously seen on this device. Nothing was deleted here; click the Sync status chip or use Settings > Review & Upload… before restoring them live.");}catch(e){_noteErr("_hotelWarnHeldMissing#1",e)}try{_syncDiag("hold","staff_directory",count,"review required",depts.join(","));}catch(e){_noteErr("_hotelWarnHeldMissing#2",e)}}
 /* Read-only logical roster snapshot. app_config has no staff key in v2.9; review and pull callers join these tables. */
 async function hotelReadStaffDataSnapshot(){
   if(!SUPABASE_CLIENT)return {ok:false,error:new Error("Not connected")};
@@ -2558,8 +2562,15 @@ async function hotelLoadStaffData(){
     const _fillUnknown=(t,src)=>{if(!_unk.length||!src)return t;const o=Object.assign({},t);_unk.forEach(k=>{if((o[k]===undefined||o[k]===null||o[k]==="")&&src[k]!==undefined&&src[k]!==null&&src[k]!=="")o[k]=src[k];});return o;};
     const _bridge=d===DEPT_IDS.BAYVIEW_GUAM?_bvguRenameIdBridge(local,remote):new Map(),usedMine=new Set(),idk=x=>_staffIdentityKey(x&&x.n),taken=x=>x._staffId?seen.has("id:"+x._staffId):seen.has(idk(x));
     remote.forEach(theirs0=>{const direct=L.find(theirs0),mine=direct||_bridge.get(theirs0)||null,prior=B.find(theirs0),theirs=_fillUnknown(_fillUnknown(theirs0,prior),mine);let merged;if(prior&&mine)merged=_mergeStaffRecord3(prior,mine,theirs);else if(mine)merged=_mergeStaffForConnect(mine,theirs);else merged=theirs;if(mine&&!direct){merged=Object.assign({},merged,{n:theirs.n,_staffId:theirs._staffId});}if(mine)usedMine.add(mine);const localCopy=_hotelClone(merged);out.push(localCopy);seen.add(idk(localCopy));if(theirs._staffId)seen.add("id:"+theirs._staffId);nextBase.push(_hotelClone(theirs));});
-    base.forEach(prior=>{if(!prior||!prior.n||taken(prior)||_staffTombstoneHas(tomb,prior.n))return;const mine=L.find(prior)||prior;if(usedMine.has(mine))return;usedMine.add(mine);const localCopy=_hotelClone(mine);out.push(localCopy);seen.add(idk(localCopy));if(localCopy._staffId)seen.add("id:"+localCopy._staffId);nextBase.push(_hotelClone(prior));held++;if(!heldDepts.includes(d))heldDepts.push(d);});
-    local.forEach(mine=>{if(!mine||!mine.n||usedMine.has(mine)||taken(mine)||_staffTombstoneHas(tomb,mine.n))return;usedMine.add(mine);const localCopy=_hotelClone(mine);out.push(localCopy);seen.add(idk(localCopy));if(!remote.length&&base.length===0){held++;if(!heldDepts.includes(d))heldDepts.push(d);}});
+    /* Placeholder rows ("Fictional Staff 019") removed from live are dropped here too, not held and re-announced on every pull. */
+    base.forEach(prior=>{if(!prior||!prior.n||taken(prior)||_staffTombstoneHas(tomb,prior.n))return;if(_isSyntheticStaffName(prior.n)){const _m0=L.find(prior);if(_m0)usedMine.add(_m0);return;}const mine=L.find(prior);if(!mine)return; /* gone from live AND from this device (e.g. after Discard local): deleted on both sides, not held */if(usedMine.has(mine))return;usedMine.add(mine);const localCopy=_hotelClone(mine);out.push(localCopy);seen.add(idk(localCopy));if(localCopy._staffId)seen.add("id:"+localCopy._staffId);nextBase.push(_hotelClone(prior));held++;if(!heldDepts.includes(d))heldDepts.push(d);});
+    local.forEach(mine=>{if(!mine||!mine.n||usedMine.has(mine)||taken(mine)||_staffTombstoneHas(tomb,mine.n)||(remote.length&&_isSyntheticStaffName(mine.n)))return;usedMine.add(mine);const localCopy=_hotelClone(mine);out.push(localCopy);seen.add(idk(localCopy));if(!remote.length&&base.length===0){held++;if(!heldDepts.includes(d))heldDepts.push(d);}});
+    /* Roster order (owner 12-11): grouped by the department's role order, people keep this device's order inside a role; live row order never reshuffles it. */
+    try{const roles=Array.isArray(CFG[d].roles)?CFG[d].roles:[],ri=r=>{const i=roles.indexOf(r||"");return i<0?roles.length:i;},li=new Map();
+      (Array.isArray(CFG[d].staff)?CFG[d].staff:[]).forEach((s,i)=>{if(!s)return;if(s._staffId&&!li.has("id:"+s._staffId))li.set("id:"+s._staffId,i);const k=_staffIdentityKey(s.n);if(k&&!li.has(k))li.set(k,i);});
+      const pos=x=>{let v=x._staffId?li.get("id:"+x._staffId):undefined;if(v==null)v=li.get(_staffIdentityKey(x.n));return v==null?1e9:v;};
+      const ord=out.map((x,i)=>({x,i,r:ri(x.role),p:pos(x)}));ord.sort((a,b)=>a.r-b.r||a.p-b.p||a.i-b.i);out.length=0;ord.forEach(o=>out.push(o.x));
+    }catch(eO){_noteErr("hotelLoadStaffData#order",eO)}
     CFG[d].staff=out;_hotelStaffSyncBase[d]=_hotelClone(nextBase);
   });
   _hotelPersistStaffBase();if(held)_hotelWarnHeldMissing(heldDepts,held);
@@ -2579,7 +2590,7 @@ async function hotelSaveStaffData(depts,sourceByDept){
     const B=_hotelStaffLookup(base),R=_hotelStaffLookup(live),tomb=((CFG._deletedStaff||{})[dept])||{},out=[],written=[],seen=new Set();
     /* staff_id first, then the order-independent name key; the BV GU rename bridge (unique non-blank Employee ID/Badge) only for rows neither key can pair. */
     const _bridge=dept===DEPT_IDS.BAYVIEW_GUAM?_bvguRenameIdBridge(mine,live):new Map(),_bridgeMine=new Map([..._bridge].map(([t,m])=>[m,t]));
-    mine.forEach(local=>{if(!local||!local.n||_staffTombstoneHas(tomb,local.n))return;const direct=R.find(local),prior=B.find(local),theirs=direct||_bridgeMine.get(local)||null,key=_staffIdentityKey(local.n);if(prior&&!theirs&&!_reviewUploadInProgress){out.push(local);written.push(local);seen.add(key);if(local._staffId)seen.add("id:"+local._staffId);held++;return;}const merged=theirs?_mergeStaffRecord3(prior,local,theirs):local;if(theirs&&!direct){merged.n=theirs.n;if(theirs._staffId)merged._staffId=theirs._staffId;}const rows=_hotelRowsForStaff(dept,merged),stored=liveDirectoryById.get(rows.directory.staff_id);
+    mine.forEach(local=>{if(!local||!local.n||_staffTombstoneHas(tomb,local.n))return;if(_isSyntheticStaffName(local.n)&&!_reviewUploadInProgress&&!R.find(local))return;const direct=R.find(local),prior=B.find(local),theirs=direct||_bridgeMine.get(local)||null,key=_staffIdentityKey(local.n);if(prior&&!theirs&&!_reviewUploadInProgress){out.push(local);written.push(local);seen.add(key);if(local._staffId)seen.add("id:"+local._staffId);held++;return;}const merged=theirs?_mergeStaffRecord3(prior,local,theirs):local;if(theirs&&!direct){merged.n=theirs.n;if(theirs._staffId)merged._staffId=theirs._staffId;}const rows=_hotelRowsForStaff(dept,merged),stored=liveDirectoryById.get(rows.directory.staff_id);
       /* Same person (same name key): keep the stored display_name so the (dept,display_name) conflict target hits the existing PK.
          A deliberate rename (different name key) is applied by an UPDATE on staff_id first, never as an insert on the name key. */
       if(stored){if(_staffIdentityKey(stored.display_name)===_staffIdentityKey(rows.directory.display_name))rows.directory.display_name=stored.display_name;else renames.push({staff_id:rows.directory.staff_id,dept,display_name:rows.directory.display_name});}
@@ -4184,6 +4195,7 @@ function _pcvRenderPreview(idCol,skipOuterModalRestore){
     <datalist id="pcvDeptList">${_pcvKnownDepts().map(d=>`<option value="${esc(d)}">`).join("")}</datalist>
     ${_pcvSplitByPos?[..._posLists.values()].map(x=>`<datalist id="${x.id}">${_pcvKnownPositions(_posIdx,x.lab).map(o=>`<option value="${esc(o)}">`).join("")}</datalist>`).join(""):""}
     ${_pcvNumberConflictWarningHtml()}
+    ${_pcvRosterBlankWarningHtml()}
     </div>`:"";
 
   const issueTable=gl.length?`<details style="margin-top:8px" open>
@@ -4345,9 +4357,27 @@ function _pcvNumberConflictGroups(){
   });
   return out;
 }
+// People on the roster with no Badge No. or Employee ID whose number here comes only from the file or this device's memory.
+function _pcvRosterBlankWarningHtml(){
+  try{
+    const byKey=new Map();
+    DEPT_KEYS.forEach(d=>((CFG[d]||{}).staff||[]).forEach(st=>{if(!st||!st.n)return;const k=_staffIdentityKey(st.n);if(k&&!byKey.has(k))byKey.set(k,st);}));
+    const out=[];
+    (_pcvRows||[]).forEach(r=>{
+      const id=String(_pcvIdOverrides[r.name]||r.rawId||"").trim();if(!id)return;
+      const st=byKey.get(_staffIdentityKey(r.name));if(!st)return;
+      if(String(st.paycomBadgeNumber||"").trim()||String(st.paycomEmployeeId||"").trim())return;
+      out.push(r.name+" ("+id+")");
+    });
+    if(!out.length)return "";
+    return `<div class="small" style="margin-top:6px;color:#8a5a00">${out.length===1?"This person has":"These people have"} no number on the roster; the number shown comes only from this file or this device's memory. Check it before importing, because a wrong number puts the punches on someone else: ${out.map(esc).join(", ")}</div>`;
+  }catch(e){_noteErr("_pcvRosterBlankWarningHtml#1",e);return "";}
+}
 // Non-blocking warning listing every name that shares a number; reflects the current state on every render.
 function _pcvNumberConflictWarningHtml(){
-  const groups=_pcvNumberConflictGroups();
+  /* Only numbers this file uses can exclude a row from it; other departments' duplicates belong to their own export. */
+  const _fileIds=new Set((_pcvRows||[]).map(r=>String(_pcvIdOverrides[r.name]||r.rawId||"").trim()).filter(Boolean));
+  const groups=_pcvNumberConflictGroups().filter(([id])=>_fileIds.has(String(id).trim()));
   if(!groups.length)return "";
   const items=groups.map(([id,names,hint])=>`<li>${esc(id)}: ${names.map(esc).join(", ")}${hint?` <span class="muted">\u2014 ${esc(hint)}</span>`:""}</li>`).join("");
   // Leads with the consequence: excluded until the number identifies one person.
@@ -6064,7 +6094,7 @@ async function _pcvDownload(){
   files.forEach(b=>{b.dept=_deptOf(b);});
   files.sort((a,b)=>a.dept.localeCompare(b.dept)||(!a.label-!b.label)||a.label.localeCompare(b.label));
   if(!files.length){uiAlert("Nothing to write \u2014 no shifts with an employee number.");return;}
-  const _csvOf=rows=>[PAYCOM_TEMPLATE_HEADER].concat(rows.map(r=>r.join(",")+",")).join("\r\n")+"\r\n";
+  const _csvOf=rows=>[PAYCOM_TEMPLATE_HEADER].concat(rows.map(r=>r.join(","))).join("\r\n")+"\r\n";
   // File name: Paycom_Import_<first>-<last>_<department>_<position>_DL_<date>-<time>.
   const _now=new Date();
   const _yymmdd=d=>String(d.getFullYear()).slice(2)+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0");
@@ -10723,8 +10753,8 @@ function paycomExportSetupModal(){
     bg.addEventListener("mousedown",e=>{if(e.target===bg)closePaycomSetupModal(null);});
   });
 }
-// Header row matches the Paycom template byte for byte, including the trailing comma (blank 6th column) and CRLF.
-const PAYCOM_TEMPLATE_HEADER="Employee Number,Blank,Date,Time,ID / OD / IL / OL,";
+// Header row as in the file Paycom accepted (owner test T3, 2026-12-11): five columns, no trailing comma, CRLF.
+const PAYCOM_TEMPLATE_HEADER="Employee Number,Blank,Date,Time,ID / OD / IL / OL";
 // Issue lists use the upload dialog's listBlock() convention, not the Checks panel's pills.
 function _paycomExpandList(items,max){
   if(!items.length)return "";
@@ -10834,7 +10864,7 @@ async function _exportPaycomScheduleImportRun(){
     if(!people.has(pk))people.set(pk,{name:p.n,dept:d});
   }));
   const _dupNums=new Map([..._byNum].filter(([,m])=>m.size>1));
-  const missingId=[],unmappedCodes=new Set(),unreadable=[],badChars=[],lunchSkipped=[],dupExcluded=[];
+  const missingId=[],unmappedCodes=new Set(),unreadable=[],badChars=[],lunchSkipped=[],dupExcluded=[],_notOnRoster=[];
   const rows=[];
   let punchPairs=0,lunchPairs=0,hoursRows=0;
   // Split by position: one bucket per position label (case-insensitive), in order of first appearance.
@@ -10854,6 +10884,7 @@ async function _exportPaycomScheduleImportRun(){
     // A deliberate clear is a roster change too. Queue only that blank before the missing-ID early return; a
     // nonblank typed value is queued below only after it passes the forbidden-character and duplicate checks.
     if(!eid){if(_typed!=null&&_saveIds&&_typed!==_rosterVal)_rosterWrites.push({st:s,from:_rosterVal,to:_typed});missingId.push(s.n);return;}
+    if(_typed==null&&!String(s.paycomBadgeNumber||"").trim()&&!String(s.paycomEmployeeId||"").trim())_notOnRoster.push(s.n+": "+eid);
     if(/^[=+\-@\t\r]/.test(String(eid||""))){badChars.push(s.n+" ("+_idFieldLabel+" starts with = + - @ or a tab, which a spreadsheet would run as a formula)");return;}/* RT-06: the Paycom template is plain unquoted CSV, so a formula-like ID is refused rather than altered */
     if(hasPaycomForbiddenChars(eid)){badChars.push(s.n+" ("+_idFieldLabel+" contains a character Paycom's own importer rejects: , ' \" \\\\ ; or $)");return;}
     const _dupGroup=_dupNums.get(_dupKey(eid));
@@ -10919,6 +10950,7 @@ async function _exportPaycomScheduleImportRun(){
     // Wording matches the roster header "Badge No.".
     _paycomFlatBlock("Excluded — no "+_idFieldLabel,"var(--err)",missingId,_useBadge?"Enter each person's Badge Number in the roster's own 'Badge No. (Paycom)' column, then re-run.":"Enter each person's Employee ID in the roster's own 'Employee ID (Paycom)' column, then re-run."),
     _paycomFlatBlock("Excluded — forbidden character in "+_idFieldLabel,"var(--err)",badChars),
+    _paycomFlatBlock("Check — no "+_idFieldLabel+" on the roster; number taken from this device's memory","#8a5a00",_notOnRoster,"If a number is wrong, type the right one in the table above (or clear it); otherwise the punches go to whoever holds that number."),
     unmappedCodes.size?`<div class="small" style="margin-bottom:8px"><b style="color:var(--warn)">Unmapped Earning Code(s)</b>: ${esc([...unmappedCodes].join(", "))} — map in Settings → Paycom schedule export.</div>`:"",
     _paycomGroupedBlock("Unreadable shift value(s)","var(--warn)",unreadable),
     _paycomGroupedBlock("Lunch window didn't fit (ID/OD only exported)","var(--warn)",lunchSkipped),
@@ -10943,8 +10975,8 @@ async function _exportPaycomScheduleImportRun(){
   // Cleared here and on the early return, so a typed lunch value never carries over to the next export.
   const _clearLunchOverride=()=>{PAYCOM_LUNCH_OVERRIDE=null;};
   if(!rows.length){_clearLunchOverride();uiAlert("Nothing to export \u2014 no ready rows for "+dept.label+", "+_rangeLabel+". See the reasons listed above.");return;}
-  // Matches the Paycom template byte for byte: every row (header too) ends with a trailing comma; CRLF line endings.
-  const _csvOf=rs=>[PAYCOM_TEMPLATE_HEADER].concat(rs.map(r=>r.join(",")+",")).join("\r\n")+"\r\n";
+  // Same layout as the file Paycom accepted (T3): no trailing comma on any row; CRLF line endings.
+  const _csvOf=rs=>[PAYCOM_TEMPLATE_HEADER].concat(rs.map(r=>r.join(","))).join("\r\n")+"\r\n";
   const _deptTok=dept.label.replace(/ /g,"_");
   let _fileName,_doneLine;
   if(!_splitByPos){
@@ -13403,6 +13435,17 @@ function coverageTimelineForShift(dk,role,day,sh,need){
   const mixed=new Set(pieces.map(p=>p.have)).size>1;
   return{have,need,gaps:pieces.map(p=>_covFmtMin(p.from)+"-"+_covFmtMin(p.to)+(mixed?" ("+p.have+")":"")),names:[...new Set(iv.map(x=>x[2]))]};
 }
+/* BV GU sheet order: each intern sits at the end of their section (Front Office Agent, Maintenance Crew). */
+function fixupBVGUInternRoles(){
+  try{const dk=DEPT_IDS.BAYVIEW_GUAM,D=CFG[dk];if(!D||!Array.isArray(D.roles))return;let ch=false;
+    const SHEET=["Executive","Front Office — MOD / Supervisor","Front Office — Agent","Front Office — Intern","Housekeeping — Manager / Supervisor","Room Attendant","Public Attendant","Engineering — Manager / Supervisor","Engineering — Crew","Engineering — Intern"];
+    [["Front Office — Agent","Front Office — Intern"],["Engineering — Crew","Engineering — Intern"]].forEach(([after,r])=>{if(D.roles.includes(r))return;const i=D.roles.indexOf(after);if(i<0)return;D.roles.splice(i+1,0,r);D.coverage=D.coverage||{};if(!D.coverage[r])D.coverage[r]={min:0,per:"day",note:"interns are not a staffing floor"};ch=true;});
+    /* once: the sheet's section order; roles added later by a manager keep their place after these */
+    if(!CFG._bvguRoleOrderMig1){const known=SHEET.filter(r=>D.roles.includes(r)),extra=D.roles.filter(r=>!SHEET.includes(r)),next=known.concat(extra);if(next.join("|")!==D.roles.join("|")){D.roles=next;ch=true;}CFG._bvguRoleOrderMig1=true;ch=true;}
+    (D.staff||[]).forEach(st=>{if(!st||!st.n)return;const before=st.n+"|"+st.role+"|"+st.type;_normalizeStaffRoleMarkerInPlace(st);if(before!==st.n+"|"+st.role+"|"+st.type)ch=true;});
+    if(ch){try{resortRosterByRole(dk);}catch(e){_noteErr("fixupBVGUInternRoles#2",e)}try{localStorage.setItem("hotel_cfg",JSON.stringify(CFG));}catch(e){_noteErr("fixupBVGUInternRoles#1",e)}}
+  }catch(e){console.warn("BV GU intern role migration skipped",e);}
+}
 function fixupBVGUCoverageShifts(){
   try{if(CFG._bvguCoverageShiftsMig1)return;const dk=DEPT_IDS.BAYVIEW_GUAM,D=CFG[dk];if(!D)return;
     if(!Array.isArray(D.shifts))D.shifts=[];
@@ -14081,7 +14124,7 @@ function _rawSyncState(){
 }
 /* Unlocked by a login live has not confirmed: edits stay on this device until the PIN is entered while connected. */
 function _deviceOnlyUnlock(){try{const m=EDITMEM&&EDITMEM[DEPT];if(!m||m===true||!SUPABASE_CLIENT)return false;if(m.livePin===true)return false;if(SUPA_USER&&supaCanEdit(DEPT))return false;return _sessionsCover(_livePinSessionList(),DEPT)?false:true;}catch(e){return false;}}
-function _applyHeaderSyncAction(s){const hc=el("headerConnect");if(!hc)return;if(s.action==="connecting"){hc.textContent="Cancel connect";hc.title="Stop connecting and keep every pending change on this device.";hc.onclick=cancelLocalToLive;}else if(s.action==="connect"){hc.textContent="Connect…";hc.title="Connect to the shared live copy — available even if Settings is hidden from view-only users";hc.onclick=headerConnectOrDisconnect;}else if(s.action==="livelogin"){hc.textContent="Log in\u2026";hc.title="Connected. Click to log in live. Local changes stay on this device until the required department PINs are entered for live upload.";hc.onclick=()=>_reviewLoginOrReuse((s.depts&&s.depts.length)?s.depts:[DEPT]);}else if(s.action==="checkingpin"){hc.textContent="Checking PIN…";hc.title="Checking this PIN with the live server.";hc.onclick=null;}else if(s.action==="review"&&s.held){hc.textContent="Log in\u2026";hc.title="Changes in "+s.heldText+" are held on this device. Edits for departments already authorized on live continue to upload.";hc.onclick=()=>_reviewLoginOrReuse(s.depts);}else if(s.action==="review"){hc.textContent="Review & Upload…";hc.title=s.pauseDetail||"This device has changes that still need review. Nothing is sent until you choose.";hc.onclick=reviewAndUpload;}else if(s.action==="uploading"){hc.textContent="Uploading…";hc.title="A reviewed upload is in progress. Keep this tab open until it finishes.";hc.onclick=null;}else if(s.action==="syncing"){hc.textContent="Cancel review";hc.title="Stop this review before upload starts and keep pending changes on this device.";hc.onclick=cancelLocalToLive;}else if(s.action==="pushing"){hc.textContent="Syncing\u2026";hc.title="Sending your latest edits to the live copy.";hc.onclick=null;}else if(s.action==="retry"){hc.textContent="Syncing";hc.title="Click to retry. A write or network error needs review. Changes that did not reach live remain on this device.";hc.onclick=retrySyncNow;}else if(s.action==="updates"){hc.textContent="Syncing";hc.title="Click to retry. Edits are still sent live, but incoming updates are not currently verified. Retry the receive check without discarding local data.";hc.onclick=retrySyncNow;}else{hc.textContent="Disconnect";hc.title="This device is connected to the shared live copy. Disconnect returns it to local-only mode.";hc.onclick=headerConnectOrDisconnect;}hc.style.display="inline";}
+function _applyHeaderSyncAction(s){const hc=el("headerConnect");if(!hc)return;if(s.action==="connecting"){hc.textContent="Cancel connect";hc.title="Stop connecting and keep every pending change on this device.";hc.onclick=cancelLocalToLive;}else if(s.action==="connect"){hc.textContent="Connect…";hc.title="Connect to the shared live copy — available even if Settings is hidden from view-only users";hc.onclick=headerConnectOrDisconnect;}else if(s.action==="livelogin"){hc.textContent="Log in\u2026";hc.title="Connected. Click to log in live. Local changes stay on this device until the required department PINs are entered for live upload.";hc.onclick=()=>_reviewLoginOrReuse((s.depts&&s.depts.length)?s.depts:[DEPT]);}else if(s.action==="checkingpin"){hc.textContent="Checking PIN…";hc.title="Checking this PIN with the live server.";hc.onclick=null;}else if(s.action==="review"&&s.held){hc.textContent="Log in\u2026";hc.title="Changes in "+s.heldText+" are held on this device. Edits for departments already authorized on live continue to upload.";hc.onclick=()=>_reviewLoginOrReuse(s.depts);}else if(s.action==="review"){hc.textContent="Review & Upload…";hc.title=s.pauseDetail||"This device has changes that still need review. Nothing is sent until you choose.";hc.onclick=reviewAndUpload;}else if(s.action==="uploading"){hc.textContent="Uploading…";hc.title="A reviewed upload is in progress. Keep this tab open until it finishes.";hc.onclick=null;}else if(s.action==="syncing"){hc.textContent="Cancel review";hc.title="Stop this review before upload starts and keep pending changes on this device.";hc.onclick=cancelLocalToLive;}else if(s.action==="pushing"){hc.textContent="Syncing\u2026";hc.title="Sending your latest edits to the live copy. Click to stop and stay local; nothing on this device is lost.";hc.onclick=_stopSyncingStayLocal;}else if(s.action==="retry"){hc.textContent="Syncing";hc.title="Click to retry. A write or network error needs review. Changes that did not reach live remain on this device.";hc.onclick=retrySyncNow;}else if(s.action==="updates"){hc.textContent="Syncing";hc.title="Click to retry. Edits are still sent live, but incoming updates are not currently verified. Retry the receive check without discarding local data.";hc.onclick=retrySyncNow;}else{hc.textContent="Disconnect";hc.title="This device is connected to the shared live copy. Disconnect returns it to local-only mode.";hc.onclick=headerConnectOrDisconnect;}hc.style.display="inline";}
 var _pullWatchdogT=null;
 function _applySyncUiState(){try{if(_lastPullFailed&&SUPABASE_CLIENT&&!_pullRetryTimer&&!_pullInFlight&&!_pullWatchdogT&&!_hasLocalSyncWork())_pullWatchdogT=setTimeout(()=>{_pullWatchdogT=null;if(_lastPullFailed&&SUPABASE_CLIENT&&!_pullRetryTimer&&!_pullInFlight&&!_hasLocalSyncWork())_schedulePullRetry();},1500);}catch(e){_noteErr("_applySyncUiState#1",e)}const s=_resolvedSyncState();setStatus(s.status,s.color,s);_applyHeaderSyncAction(s);try{const hc=el("headerConnect"),ss=el("syncStatus");if(ss){ss.dataset.click=(hc&&typeof hc.onclick==="function")?"1":"0";ss.title=(s.heldText?"Held: "+s.heldText+". Other authorized departments remain live. ":"")+(s.updatesDelayed?"Edits are still sent live; incoming updates are delayed. ":"")+((hc&&hc.textContent)||"")+" (click)";}}catch(e){_noteErr("_applySyncUiState#2",e)}return s;}
 function _waitForScheduleSubscription(gen,timeoutMs){
@@ -16174,7 +16217,7 @@ function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,
         <div style="max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:0 6px 6px">${roHtml}</div>
         <div class="mrow" style="justify-content:flex-end;margin-top:12px;gap:6px"><button data-c="cancel">Cancel</button><button data-c="keep">Review &amp; Upload</button><button class="brand" data-c="live">Take live copy</button></div></div>`;
       document.body.appendChild(bg);const done=v=>{_reviewClosedAt=Date.now();bg.remove();res(v);};
-      bg.querySelectorAll("button[data-c]").forEach(b=>b.onclick=()=>done(b.dataset.c));bg.addEventListener("mousedown",e=>{if(e.target===bg)done("cancel");});
+      bg.querySelectorAll("button[data-c]").forEach(b=>b.onclick=()=>done(b.dataset.c));/* a click outside this sync review does nothing (owner 12-11): only its buttons or Esc close it */
       _wireModalKeys(bg,()=>done("cancel"),()=>done("cancel"),{enterOnInput:false});return;
     }
     let _firstSec=true;
@@ -16319,7 +16362,7 @@ function showUploadChoiceDialog(changes,conflicts,cfgChanged,isFirstAppWideSync,
       askConfirm("Discard local changes?",n?nfmt(n)+" local "+(n===1?"change":"changes")+" will be discarded without being uploaded."+kept:"This device takes the live version. Nothing is uploaded."+kept,"Discard",()=>{_downloadDiscardedLocalBackup();done("live");},discardBtn);
     };
     bg.querySelector("#ucOk").onclick=()=>_okFn();
-    bg.addEventListener("mousedown",e=>{if(e.target===bg)done("cancel");});
+    /* a click outside this sync review does nothing (owner 12-11): only its buttons or Esc close it */
     _wireModalKeys(bg,()=>done("cancel"),()=>done("cancel"),{enterOnInput:false});
   });
 }
@@ -16362,6 +16405,12 @@ function _downloadDiscardedLocalBackup(why){
   }catch(e){console.warn("discard backup failed",e);}
 }
 let _syncCancelRequested=false;
+/* Header "Syncing…" is never a dead end (owner 12-11): stop, disconnect and keep every unsent change on this device. */
+async function _stopSyncingStayLocal(){
+  if(_reviewUploadInProgress){flashNote("A reviewed upload is being verified. Keep this tab open; it finishes on its own.");return;}
+  if(!(await uiConfirm("Stop syncing and go back to working on this device only?\n\nNothing on this device is deleted. Changes that have not reached live stay here and are shown again in Review & Upload the next time you connect.","Stop syncing")))return;
+  cancelLocalToLive();
+}
 function cancelLocalToLive(){
   if(_reviewUploadInProgress){flashNote("Upload is already in progress. Keep this tab open until verification finishes.");return;}
   _syncCancelRequested=true;_cancelPendingSyncRequests();_stopConnectRetry();
@@ -29669,10 +29718,12 @@ function findRecoverableStaffNames(dept){
   const inRoster=new Set(((CFG[dept]||{}).staff||[]).map(s=>s.n));
   // Case-insensitive match: a capitalization change is not a lost person.
   const inRosterLower=new Set([...inRoster].map(n=>n.toLowerCase()));
+  const inRosterKey=new Set([...inRoster].map(n=>_staffIdentityKey(n)).filter(Boolean)); /* "Atoigue, Jesus (Intern)" is the rostered Jesus Atoigue */
   const found={};
   const note=(name,wk,src)=>{
     if(!name||inRoster.has(name))return;
     if(inRosterLower.has(name.toLowerCase()))return;
+    if(inRosterKey.has(_staffIdentityKey(name)))return;
     if(_rosterRecoveryExcluded(name))return;
     // Tombstoned names were deliberately deleted; not offered ("Keep deleted" writes one).
     if(isStaffTombstoned(dept,name))return;
@@ -29747,9 +29798,11 @@ function findDeletionEvents(dept){
       const after=new Set(snaps[i].cfg[dept].staff.map(x=>x.n));
       // Case-insensitive, so a capitalization fix between snapshots is not a deletion.
       const afterLower=new Set([...after].map(x=>x.toLowerCase()));
+      const afterKey=new Set([...after].map(x=>_staffIdentityKey(x)).filter(Boolean)); /* a rename to First Last or a removed "(Intern)" is not a deletion */
       before.forEach(n=>{
         if(after.has(n))return;
         if(afterLower.has(n.toLowerCase()))return;
+        if(afterKey.has(_staffIdentityKey(n)))return;
         // a renamed "Fictional Staff 284" placeholder is not a deletion
         if(_rosterRecoveryExcluded(n))return;
         events.push({name:n,when:snaps[i].ts,backOnRoster:onRosterNow.has(n)});
@@ -29843,7 +29896,8 @@ function buildRosterRecoveryReport(dept){
       const cur=new Set(((CFG[dept]||{}).staff||[]).map(x=>x.n));
       // Same exclusions and case-insensitive match.
       const curLower=new Set([...cur].map(n=>n.toLowerCase()));
-      rep.fromSettingsVersions=best.names.filter(n=>!cur.has(n)&&!curLower.has(n.toLowerCase())&&!_rosterRecoveryExcluded(n));
+      const curKey=new Set([...cur].map(n=>_staffIdentityKey(n)).filter(Boolean));
+      rep.fromSettingsVersions=best.names.filter(n=>!cur.has(n)&&!curLower.has(n.toLowerCase())&&!curKey.has(_staffIdentityKey(n))&&!_rosterRecoveryExcluded(n));
     }
     // Deletion candidates: seed-only roster entries with no schedule data.
     const withData=new Set();
@@ -30317,6 +30371,7 @@ function seedRoster(){/* Legacy embedded-data migration removed: live data is au
   _padLocalBadges();
   fixupDBGSOperationalDefaults();
   fixupBVGUCoverageShifts();
+  fixupBVGUInternRoles();
   fixupDBGSSeedMigration();
   _normalizeAllDemandText();
   fixupDBGSDemandSeedFill();
